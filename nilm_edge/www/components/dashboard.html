@@ -2651,11 +2651,7 @@
             );
 
             if (onChunk && payload.chunk && typeof payload.chunk === "object") {
-                try {
-                    onChunk(payload.chunk);
-                } catch (chunkError) {
-                    console.error("Prediction chunk handling failed:", chunkError);
-                }
+                onChunk(payload.chunk);
             }
 
             if (payload.status === "done") {
@@ -3689,6 +3685,25 @@
         return activeInlinePredictions.filter(p => p.measured && p.mainSensorId === id);
     }
 
+    // Bound HA history requests on small hosts. Commit results in input order,
+    // independent of network timing, including when a single entity fails.
+    async function mapHistory(items, read) {
+        const results = new Array(items.length);
+        let next = 0;
+        async function worker() {
+            while (!disposed && next < items.length) {
+                const i = next++;
+                try {
+                    results[i] = {value: await read(items[i])};
+                } catch (error) {
+                    results[i] = {error};
+                }
+            }
+        }
+        await Promise.all(Array.from({length: Math.min(4, items.length)}, worker));
+        return results;
+    }
+
     async function prepareDashboardBase(mains) {
         const id = mains.sensor_id;
         const grid = feedSignals.get(id);
@@ -3705,13 +3720,44 @@
         let history = [];
         try {
             const sources = [mains, ...meters.map(p => physicalSensors.find(s => s.sensor_id === p.entity))];
-            const [priorMains, ...priorMeters] = await Promise.all(sources.map(source =>
-                dashboardHistory(source.sensor_id, timeline, source.unit || "W", {startUtc, endUtc})));
+            const prior = await mapHistory(sources, source =>
+                dashboardHistory(source.sensor_id, timeline, source.unit || "W", {startUtc, endUtc}));
+            if (disposed) return;
+            const failed = prior.find(r => r.error);
+            if (failed) throw failed.error;
+            const [priorMains, ...priorMeters] = prior.map(r => r.value);
             history = DashboardEnergy.residual(priorMains, priorMeters).slice(0, -1);
         } catch (error) {
             console.warn("Base load will use available in-range history", id, error);
         }
         if (!disposed) baseByFeed.set(id, DashboardEnergy.baseLoad(grid, meters.map(p => p.powerSeries), history));
+    }
+
+    function batchSignature(models) {
+        return JSON.stringify(models.map(m => [m.model_key, m.updated_at]));
+    }
+
+    async function previewGroup(id, models) {
+        // Individual results never share the joint power budget. Replace the
+        // entire feed before streaming so old timestamps cannot mask new ones.
+        const estimates = () => activeInlinePredictions.filter(p => !p.measured && p.mainSensorId === id);
+        const discard = () => {
+            activeInlinePredictions = activeInlinePredictions.filter(p => p.measured || p.mainSensorId !== id);
+        };
+        const signature = batchSignature(models);
+        const cached = estimates();
+        if (cached.length === models.length && models.every(m => cached.some(p =>
+            p.modelKey === m.model_key && p.batchSignature === signature))) return;
+        discard();
+        if (!models.length) return;
+        await previewFeed(id);
+        const results = estimates();
+        const missing = models.filter(m => !results.some(p => p.modelKey === m.model_key && p.powerSeries?.length));
+        if (missing.length || results.length !== models.length) {
+            discard();
+            throw new Error("Incomplete joint prediction for " + (missing.map(m => m.name || m.model_key).join(", ") || id));
+        }
+        for (const p of results) p.batchSignature = signature;
     }
 
     async function openAllPredictionPreviews() {
@@ -3720,28 +3766,23 @@
         focusSignalChartOnMobile();
         showChartLoading("Decomposing mains...");
         try {
-            // A change of range or mains clears this cache in fetchAndRenderSignal.
-            const cached = new Set(activeInlinePredictions.map(p => p.modelKey));
+            const selected = selectedMainsValue();
+            const groups = currentMains.filter(m => selected === "__all__" || selected === m.sensor_id);
+            const cached = new Set(activeInlinePredictions.filter(p => p.measured).map(p => p.modelKey));
+            const linked = visibleSensors().filter(s => !cached.has(sensorKey(s.sensor_id)));
+            const failures = await loadReadings(linked);
+            if (disposed) return;
             focusSeries(null);
-            const failures = [];
-            for (const mains of currentMains) {
+            for (const mains of groups) {
                 const id = mains.sensor_id;
-                if (selectedMainsValue() !== "__all__" && selectedMainsValue() !== id) continue;
-                if (disposed) return;
-                const linked = visibleSensors().filter(s => s.main_sensor_id === id && !cached.has(sensorKey(s.sensor_id)));
-                failures.push(...await loadReadings(linked));
-                await prepareDashboardBase(mains);
-                if (disposed) return;
                 const models = currentEmbeddings.filter(e => modelAssignedMainsId(e) === id);
-                const missing = models.filter(e => !activeInlinePredictions.some(p => p.modelKey === e.model_key));
-                if (!missing.length) continue;
-                // Batch a fresh feed. For a partially calculated feed request only missing models.
-                const jobs = missing.length === models.length ? [null] : missing;
-                for (const model of jobs) {
-                    try {
-                        await previewFeed(id, model);
-                    } catch (error) {
-                        failures.push((model?.name || mainsLabel(mains)) + " (" + error.message + ")");
+                // Only the aligned readings are needed for inference. The
+                // dashboard base load can be prepared alongside the joint job.
+                const outcomes = await Promise.allSettled([prepareDashboardBase(mains), previewGroup(id, models)]);
+                if (disposed) return;
+                for (const outcome of outcomes) {
+                    if (outcome.status === "rejected") {
+                        failures.push(mainsLabel(mains) + " (" + outcome.reason.message + ")");
                     }
                 }
             }
@@ -4296,8 +4337,9 @@
         ? p.modelName : p.modelName + (p.measured ? " \u00b7 Measured" : " \u00b7 Estimated");
 
     function subtractionMeters(group) {
-        return group.filter(p => p.measured && physicalSensors.some(s =>
-            s.subtract && s.sensor_id === p.entity && s.main_sensor_id === p.mainSensorId));
+        // Preserve subtraction order even after opening one sensor first.
+        return physicalSensors.filter(s => s.subtract).map(s => group.find(p =>
+            p.measured && s.sensor_id === p.entity && s.main_sensor_id === p.mainSensorId)).filter(Boolean);
     }
 
     // Cache per aligned grid and selected meter set. The overlay and preview
@@ -4524,13 +4566,18 @@
 
     async function loadReadings(items) {
         const missing = [];
-        for (const item of items) {
-            if (disposed) break;
+        const histories = await mapHistory(items, async item => {
+            const grid = feedSignals.get(item.main_sensor_id);
+            if (!grid?.length) throw new Error("Missing mains");
+            return dashboardHistory(item.sensor_id, grid, item.unit);
+        });
+        if (disposed) return missing;
+        for (const [index, item] of items.entries()) {
             const key = sensorKey(item.sensor_id);
             const grid = feedSignals.get(item.main_sensor_id);
             try {
-                if (!grid?.length) throw new Error("Missing mains");
-                const powerSeries = await dashboardHistory(item.sensor_id, grid, item.unit);
+                const {value: powerSeries, error} = histories[index];
+                if (error) throw error;
                 for (let i = 0; i < powerSeries.length; i++) {
                     if (!Number.isFinite(grid[i].y)) powerSeries[i].y = null;
                 }

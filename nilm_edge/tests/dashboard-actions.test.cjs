@@ -24,7 +24,7 @@ function dashboard() {
         currentEmbeddings = [{model_key: "washer", name: "Washer", mains_sensor_id: "main"}];
         physicalSensors = [{sensor_id: "plug", main_sensor_id: "main"}];
         activeInlinePredictions = [
-            {modelKey: "washer", modelName: "Washer", mainSensorId: "main"},
+            {modelKey: "washer", modelName: "Washer", mainSensorId: "main", batchSignature:batchSignature(currentEmbeddings), powerSeries:[{x:0,y:50}]},
             {modelKey: sensorKey("plug"), modelName: "Plug", measured: true, mainSensorId: "main"},
         ];
         const replies = new Map([
@@ -37,6 +37,7 @@ function dashboard() {
             requests.push({url,payload});
             return {ok:true,json:async()=>replies.get(payload.meters_w.flat().join())};
         };
+        const realPreviewFeed = previewFeed, realLoadReadings = loadReadings;
         previewFeed = async () => requests.push("estimate");
         loadReadings = async items => { if (items.length) requests.push("readings"); return []; };
     `);
@@ -190,4 +191,107 @@ test("failed residuals cannot silently fall back to mains or poison the next req
     await assert.rejects(run("inferenceInput('main')"), /Invalid residual/);
     run("fetch = validFetch");
     assert.equal((await run("inferenceInput('main')"))[1].y,170);
+});
+
+function batchDashboard() {
+    const fixture = dashboard();
+    fixture.run(`
+        previewFeed = realPreviewFeed;
+        scheduleStreamedPredictionRender = () => {};
+        signalBounds = {startUtc:new Date(0),endUtc:new Date(8000)};
+        fullSignalSeries = [{x:0,y:100},{x:8000,y:100}];
+        feedSignals.set("main",fullSignalSeries);
+        baseByFeed.set("main",[]);
+        physicalSensors = [];
+        activeInlinePredictions = [];
+        currentEmbeddings = ["washer","oven","dryer"].map(model_key=>({model_key,mains_sensor_id:"main"}));
+        let messages=[];
+        showMessage = message=>messages.push(message);
+        fetch = async (url,options) => {
+            const id = JSON.parse(options.body).main_sensor_id;
+            requests.push(url+"@"+id);
+            return {ok:true,json:async()=>({job_id:id})};
+        };
+        let fail = "";
+        waitForPredictionPreviewJob = async (id,{onChunk}) => {
+            if (!requests.at(-1).startsWith("embeddings/preview-all@")) return {power_series:[{x:0,y:99}]};
+            const predictions = currentEmbeddings.filter(m=>m.mains_sensor_id===id)
+                .map((m,i)=>({model_key:m.model_key,power_series:[{x:0,y:10+i}]}));
+            onChunk({predictions:predictions.slice(0,1)});
+            if (fail==="partial") return {};
+            if (fail==="error") throw Error("worker failed");
+            return {predictions};
+        };
+    `);
+    return fixture;
+}
+
+test("joint results replace solo estimates even at identical timestamps and are reusable",async()=>{
+    const cold = batchDashboard();
+    await cold.run("openAllPredictionPreviews()");
+    const {run,requests} = batchDashboard();
+    await run('activateAppliance("washer")');
+    assert.equal(run("activeInlinePredictions[0].powerSeries[0].y"),99);
+    await run("openAllPredictionPreviews()");
+    const values = "JSON.stringify(activeInlinePredictions.map(p=>p.powerSeries))";
+    assert.equal(run(values),cold.run(values));
+    assert.equal(run("activeInlinePredictions[0].powerSeries[0].y"),10);
+    await run('activateAppliance("oven");openAllPredictionPreviews()');
+    assert.deepEqual(requests,["embeddings/washer/preview@main","embeddings/preview-all@main"]);
+    await run('currentEmbeddings[0].updated_at="new";openAllPredictionPreviews()');
+    assert.equal(requests.length,3);
+    assert.equal(requests[2],"embeddings/preview-all@main");
+});
+
+test("even a full set of single predictions cannot replace a joint run per feed",async()=>{
+    const {run,requests} = batchDashboard();
+    for (const key of ["washer","oven","dryer"]) await run('activateAppliance("'+key+'")');
+    run(`
+        currentMains.push({sensor_id:"second"});
+        currentEmbeddings.push({model_key:"lamp",mains_sensor_id:"second"});
+        feedSignals.set("second",fullSignalSeries);
+        baseByFeed.set("second",[]);
+        selectedMainsValue=()=>"__all__";
+    `);
+    await run("openAllPredictionPreviews()");
+    assert.deepEqual(requests.slice(3),["embeddings/preview-all@main","embeddings/preview-all@second"]);
+    assert.equal(run("activeInlinePredictions.length"),4);
+});
+
+test("partial and failed batches are discarded and retried as a group",async()=>{
+    const {run,requests} = batchDashboard();
+    for (const failure of ["partial","error"]) {
+        await run('fail="'+failure+'";openAllPredictionPreviews()');
+        assert.equal(run("activeInlinePredictions.length"),0);
+        assert.match(run("messages.at(-1)"),/Unavailable/);
+    }
+    await run('fail="";openAllPredictionPreviews()');
+    assert.equal(run("activeInlinePredictions.length"),3);
+    assert.deepEqual(requests,Array(3).fill("embeddings/preview-all@main"));
+});
+
+test("overlapping history reads are bounded, ordered and tolerate one unavailable sensor",async()=>{
+    const {run} = dashboard();
+    await run(`
+        activeInlinePredictions=[];
+        const grid=[{x:0,y:200},{x:8000,y:200}];
+        feedSignals.set("main",grid);
+        const items=Array.from({length:9},(_,i)=>({sensor_id:"s"+i,label:"S"+i,main_sensor_id:"main"}));
+        let pending=0,peak=0,release;
+        const barrier=new Promise(resolve=>release=resolve);
+        dashboardHistory=async id=>{
+            peak=Math.max(peak,++pending);
+            await barrier;
+            pending--;
+            if(id==="s2") throw Error("offline");
+            return grid;
+        };
+        const started=realLoadReadings(items);
+        release();
+        let failures;
+        started.then(result=>failures=result);
+    `);
+    assert.equal(run("peak"),4);
+    assert.equal(run("failures.join()"),"S2");
+    assert.equal(run("feedMeters('main').map(p=>p.entity).join()"),"s0,s1,s3,s4,s5,s6,s7,s8");
 });

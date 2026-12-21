@@ -58,8 +58,21 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         await click(residual);
         await get(residual+'[aria-pressed="true"]').waitFor();
         assert.equal(await get("[data-share-item]").count(),2);
+        const jobs = [];
+        page.on("request", request => {
+            const url = new URL(request.url());
+            if (request.method()==="POST" && url.pathname.startsWith("/embeddings/")) jobs.push(url.pathname);
+        });
+        await click("[data-embedding-preview]");
+        await get("#previewAllEmbeddingsButton:enabled").waitFor({timeout:60000});
+        assert.equal(await get("[data-toggle-series]").count(),1);
         await click("#previewAllEmbeddingsButton");
         await page.getByText("Mains decomposition complete.",{exact:true}).waitFor({timeout:60000});
+        assert.match(jobs[0],/\/preview$/);
+        assert.deepEqual(jobs.slice(1),["/embeddings/preview-all"]);
+        await click("#previewAllEmbeddingsButton");
+        await get("#previewAllEmbeddingsButton:enabled").waitFor({timeout:60000});
+        assert.equal(jobs.length,2);
         const pie = get("#signalPredictionShareList");
         const before = await pie.innerText();
         await click(residual);
