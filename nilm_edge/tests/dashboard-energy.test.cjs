@@ -1,6 +1,6 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
-const {align, balance, percentages, baseLoad, residual} = require("../www/js/dashboard-energy.js");
+const {align, balance, compare, percentages, baseLoad, residual} = require("../www/js/dashboard-energy.js");
 
 const hour = 3600000;
 const series = (...values) => values.map((y, i) => ({x: i * hour, y}));
@@ -173,4 +173,17 @@ test("unknown periods stay empty until recovery even after a long hold", () => {
 test("do not extrapolate partially streamed NILM estimates", () => {
     const result = balance(feeds,[{...model,powerSeries:series(25)}],false);
     assert.equal(result.energy.get("m"),25);
+});
+
+test("independent percentages use original mains without clipping, sharing or deduplication",()=>{
+    const measured={...sensor,powerSeries:series(120,120,120)};
+    const estimate={...model,powerSeries:series(80,80,80)};
+    const mains=new Map([["a",series(100,100,100)]]);
+    const rows=compare(mains,[measured,estimate],200);
+    assert.deepEqual(rows.map(r=>r.percent),[120,80]);
+    assert.deepEqual(rows.map(r=>r.energyWh),[240,160]);
+    assert.equal(compare(mains,[estimate],200)[0].percent,80);
+    assert.equal(compare(mains,[estimate],0)[0].percent,null);
+    assert.equal(compare(feeds,[estimate],260)[0].percent,16000/260);
+    assert.equal(compare(mains,[{...measured,powerSeries:series(null,0,0)}],200)[0].percent,0);
 });

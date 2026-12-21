@@ -57,7 +57,9 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         const residual = '[data-toggle-series="__residual__"]';
         await click(residual);
         await get(residual+'[aria-pressed="true"]').waitFor();
-        assert.equal(await get("[data-share-item]").count(),2);
+        const rows = get("[data-comparison-key]");
+        assert.equal(await rows.count(),1);
+        assert.equal(await get("#signalPredictionShareWrap").isVisible(),false);
         const jobs = [];
         page.on("request", request => {
             const url = new URL(request.url());
@@ -65,7 +67,24 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         });
         await click("[data-embedding-preview]");
         await get("#previewAllEmbeddingsButton:enabled").waitFor({timeout:60000});
-        assert.equal(await get("[data-toggle-series]").count(),1);
+        assert.equal(await rows.count(),2);
+        const individual = await rows.last().innerText();
+        await click('[data-physical-action="plot"]:not(.remove-from-plot)');
+        await rows.nth(2).waitFor();
+        assert.equal(await rows.count(),3);
+        assert.equal(await get(".remove-from-plot").count(),3);
+        await capture("comparison");
+        await page.setViewportSize({width:360,height:800});
+        await capture("comparison-mobile");
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=360));
+        await page.setViewportSize({width:1366,height:930});
+        await click('[data-toggle-series^="physical:"]');
+        assert.equal(await rows.count(),2);
+        assert.equal(await get(".remove-from-plot").count(),3);
+        await click('[data-physical-action="plot"]');
+        assert.equal(await rows.count(),2);
+        assert.equal(await get(".remove-from-plot").count(),2);
+        assert.equal(await get(residual).count(),0);
         await click("#previewAllEmbeddingsButton");
         await page.getByText("Mains decomposition complete.",{exact:true}).waitFor({timeout:60000});
         assert.match(jobs[0],/\/preview$/);
@@ -73,6 +92,8 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         await click("#previewAllEmbeddingsButton");
         await get("#previewAllEmbeddingsButton:enabled").waitFor({timeout:60000});
         assert.equal(jobs.length,2);
+        assert.equal(await rows.count(),0);
+        assert.equal(await get(".remove-from-plot").count(),0);
         const pie = get("#signalPredictionShareList");
         const before = await pie.innerText();
         await click(residual);
@@ -108,7 +129,12 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         await click("#closeBaseLoadHelpButton");
         await click("[data-embedding-preview]");
         assert.equal(await get("[data-toggle-series]").count(),1);
-        assert.equal(await get("[data-share-item]").count(),2);
+        assert.equal(await rows.count(),1);
+        assert.equal(await rows.first().innerText(),individual);
+        assert.equal(jobs.length,2);
+        await click("[data-embedding-preview]");
+        assert.equal(await get("[data-toggle-series]").count(),0);
+        assert.equal(await get("#comparisonBars").isVisible(),false);
         // Simulate an oversized plug on this page only.
         await page.route("**/history/period/**", async route => {
             if (new URL(route.request().url()).searchParams.get("filter_entity_id") !== linked[0]) {
@@ -121,6 +147,11 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         });
         await page.reload();
         await click('[data-physical-action="plot"]');
+        await rows.first().waitFor();
+        assert.equal(await get("#balanceWarning").isVisible(),false);
+        assert.ok(parseFloat(await get(".comparison-percent").innerText())>100);
+        await click("#previewAllEmbeddingsButton");
+        await page.getByText("Mains decomposition complete.",{exact:true}).waitFor({timeout:60000});
         await click("#balanceWarning");
         assert.match(await get("#balanceDetails").innerText(),/Power sensors exceeded mains/);
         await click("#balanceModal button");
@@ -138,8 +169,8 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         });
         await page.reload();
         await click('[data-physical-action="plot"]');
-        await get("[data-share-item]").first().waitFor();
-        assert.match(await pie.innerText(), /12\.5%/);
+        await rows.first().waitFor();
+        assert.match(await rows.first().innerText(), /12\.5%/);
         await capture("held-fridge");
         assert.deepEqual(overflow,[]);
         assert.deepEqual(errors,[]);

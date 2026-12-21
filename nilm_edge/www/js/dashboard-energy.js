@@ -127,6 +127,25 @@ const DashboardEnergy = (() => {
         };
     }
 
+    // Independent series can describe the same load. Never share a budget,
+    // cap at mains, or round the group to a total of 100% in comparison mode.
+    function compare(feeds, predictions, mainsWh) {
+        return predictions.map(p => {
+            const grid = feeds.get(p.mainSensorId) || [];
+            const sample = sampler(p.powerSeries, p.measured);
+            let wh = 0, observed = false;
+            for (let i = 0; i + 1 < grid.length; i++) {
+                if (!Number.isFinite(grid[i].y)) continue;
+                const watts = sample(grid[i].x);
+                if (watts === null) continue;
+                observed = true;
+                wh += watts * (grid[i + 1].x - grid[i].x) / 3600000;
+            }
+            return {prediction:p, energyWh:observed ? wh : null,
+                percent:observed && mainsWh > 0 ? 100 * wh / mainsWh : null};
+        });
+    }
+
     function balance(feeds, predictions, includeBase = true, baseByFeed = null) {
         const energy = new Map(predictions.map(p => [p.modelKey, 0]));
         // All selected feeds use the same time grid. Sum only after allocating
@@ -203,6 +222,6 @@ const DashboardEnergy = (() => {
         return {energy, baseWh, baseSeries, limited, warnings};
     }
 
-    return {align, balance, percentages, baseWindowMs, baseLoad, residual};
+    return {align, balance, compare, percentages, baseWindowMs, baseLoad, residual};
 })();
 if (typeof module !== "undefined") module.exports = DashboardEnergy;

@@ -1,12 +1,12 @@
 # Changelog
 
-## 1.1.11.3
+## 1.1.11.4
 
 - Add physical Home Assistant power sensors alongside trained NILM models in the Dashboard. Save each sensor's display name and mains assignment and prevent duplicate links.
-- Use `Decompose Mains` to combine readings and estimates across the selected feeds. Use `Show readings` or `Disaggregate` to focus on one appliance.
+- Combine readings and estimates across selected feeds with Decompose Mains. The pie chart shows the energy balance, including a rolling Base Load estimate and Other.
 - Optionally subtract measured loads before offline NILM predictions. Align readings by time, correct brief timing mismatches, and let users inspect the residual mains signal. Training and real-time publishing remain unchanged.
-- Update the energy chart as appliances are shown or hidden. Calculate shares against the original mains energy and flag sustained excess consumption on individual feeds.
-- Show a rolling Base Load estimate in full decompositions and include it in Other when viewing a single appliance.
+- Compare multiple sensors and individual model estimates with Show readings and Disaggregate. Each bar shows an independent percentage of the original mains energy. Hide a series from the legend or remove it from its appliance card.
+- Update both energy charts as series are shown or hidden. Flag sustained excess consumption on individual feeds in full decompositions.
 
 ## 1.1.11
 

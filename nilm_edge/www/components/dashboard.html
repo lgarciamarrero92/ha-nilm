@@ -622,6 +622,39 @@
         background: linear-gradient(180deg, rgba(var(--nilm-surface-rgb, 255, 255, 255), 0.96), rgba(var(--nilm-info-rgb, 239, 246, 255), 0.78));
     }
 
+    .comparison-bars {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        color: var(--nilm-text, #1e293b);
+        font-size: .88rem;
+        font-variant-numeric: tabular-nums;
+    }
+    .comparison-heading, .comparison-axis, .comparison-values {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .comparison-heading { flex-wrap: wrap; font-weight: 750; }
+    .comparison-heading small, .comparison-energy, .comparison-axis {
+        font-weight: 500;
+        font-size: .78rem;
+        color: var(--nilm-secondary, #475569);
+    }
+    .comparison-name { min-width: 0; overflow-wrap: anywhere; font-weight: 650; }
+    .comparison-name .source-icon { margin-right: 6px; }
+    .comparison-energy, .comparison-percent { white-space: nowrap; }
+    .comparison-energy { margin-left: auto; }
+    .comparison-percent { min-width: 4.2em; text-align: right; }
+    .comparison-track {
+        height: 10px;
+        border-radius: 6px;
+        margin-top: 6px;
+        background: rgba(148,163,184,.22);
+        overflow: hidden;
+    }
+    .comparison-fill { height: 100%; border-radius: inherit; }
+    .comparison-axis { margin-top: -6px; }
     .prediction-share-wrap.hidden {
         display: none;
     }
@@ -1022,6 +1055,19 @@
         white-space: nowrap;
     }
 
+    .embedding-preview-btn.remove-from-plot {
+        background: var(--nilm-raised, #f1f5f9);
+        border-color: var(--nilm-border, #cbd5e1);
+        color: var(--nilm-secondary, #475569);
+        white-space: normal;
+    }
+    .embedding-preview-btn.remove-from-plot:hover { border-color: currentColor; }
+    .embedding-stats-actions .remove-from-plot {
+        padding-inline: 4px;
+        gap: 4px;
+        font-size: .73rem;
+        font-weight: 700;
+    }
     .embedding-stat {
         border: 1px solid var(--nilm-border, #e2e8f0);
         border-radius: 9px;
@@ -1730,6 +1776,7 @@
             <div id="signalPredictionPanel" class="prediction-inline-panel hidden">
                 <div id="signalPredictionMeta" class="prediction-inline-meta"></div>
                 <div id="signalPredictionList" class="prediction-overlay-list"></div>
+                <section id="comparisonBars" class="prediction-share-wrap comparison-bars hidden" aria-label="Energy comparison"></section>
                 <div id="signalPredictionShareWrap" class="prediction-share-wrap hidden">
                     <div class="prediction-share-canvas-wrap">
                         <canvas id="signalPredictionShareChart"></canvas>
@@ -2033,7 +2080,10 @@
     let predictionIntervalsChart;
     let predictionOverlaySensors = [];
     let activeInlinePredictions = [];
-    let focusedAppliance = null;
+    // Null selects the joint decomposition. An empty set means mains alone.
+    // Readings are shared, but individual and joint estimates never mix.
+    let comparisonKeys = null;
+    let individualPredictions = [];
     let currentEmbeddings = [];
     let currentMains = [];
     let currentApplianceMains = {};
@@ -2603,6 +2653,12 @@
             });
             embeddingsList.querySelectorAll('[data-physical-action="plot"], [data-embedding-preview]').forEach(button => {
                 button.disabled = !ready || button.dataset.embeddingAssigned === "false";
+                const model = button.dataset.embeddingPreview;
+                const key = model || sensorKey(button.closest("[data-physical]").dataset.physical);
+                const selected = comparisonKeys?.has(key) === true;
+                button.classList.toggle("remove-from-plot", selected);
+                button.querySelector("i").className = selected ? "fas fa-times" : "fas fa-chart-line";
+                button.querySelector("span").textContent = selected ? "Remove from plot" : model ? "Disaggregate" : "Show readings";
             });
         }
     }
@@ -2839,13 +2895,50 @@
         };
     }
 
+    function renderComparisonBars(container, visible) {
+        const mainsWh = computeSeriesEnergyWh(fullSignalSeries);
+        const rows = DashboardEnergy.compare(feedSignals, visible, mainsWh);
+        container.classList.toggle("hidden", !rows.length);
+        if (!rows.length) {
+            container.replaceChildren();
+            return;
+        }
+        // Give every bar the same labelled scale, including values over 100%.
+        const peak = Math.max(1, ...rows.map(row => row.percent ?? 0));
+        const step = peak <= 5 ? 1 : peak <= 25 ? 5 : 10;
+        const max = Math.ceil(peak / step) * step;
+        container.innerHTML = `
+            <div class="comparison-heading">
+                <span>Energy comparison</span>
+                <small>Mains &middot; ${formatEnergy(mainsWh)}</small>
+            </div>
+            ${rows.map(({prediction, energyWh, percent}) => `
+                <div class="comparison-row" data-comparison-key="${escapeDashboardTrainingHtml(prediction.modelKey)}">
+                    <div class="comparison-values">
+                        <span class="comparison-name">${sourceIcon(prediction.measured)}${escapeDashboardTrainingHtml(prediction.modelName)}</span>
+                        <span class="comparison-energy">${formatEnergy(energyWh)}</span>
+                        <strong class="comparison-percent">${percent === null ? "&mdash;" : formatPercent(percent)}</strong>
+                    </div>
+                    <div class="comparison-track" aria-hidden="true">
+                        <div class="comparison-fill" style="width:${100 * (percent ?? 0) / max}%;background:${prediction.color}"></div>
+                    </div>
+                </div>
+            `).join("")}
+            ${mainsWh > 0 ? `<div class="comparison-axis"><span>0%</span><span>Share of mains</span><span>${max}%</span></div>` : ""}
+        `;
+    }
+
     function renderInlinePredictionShareChart(visible) {
         if (!signalPredictionShareWrap || !signalPredictionShareList || !signalPredictionShareCenterValue || !signalPredictionShareChartCanvas) {
             return;
         }
 
-        if (!legendSeries().length || !fullSignalSeries.length) {
+        const bars = document.getElementById("comparisonBars");
+        const comparing = comparisonKeys !== null;
+        renderComparisonBars(bars, comparing ? visible : []);
+        if (comparing || !legendSeries().length || !fullSignalSeries.length) {
             signalPredictionShareWrap.classList.add("hidden");
+            renderBalanceWarning([]);
             signalPredictionShareList.innerHTML = "";
             signalPredictionShareCenterValue.textContent = "0%";
             currentPredictionShareItems = [];
@@ -2861,7 +2954,7 @@
         // A training plug may have moved. Its historical ID is not a live appliance link.
         const predictions = visible.filter(p => p !== baseOverlay);
         const {energy, baseWh: baseloadEnergyWh, baseSeries, warnings} = DashboardEnergy.balance(
-            feedSignals, predictions, includeBase, focusedAppliance === null ? baseByFeed : null
+            feedSignals, predictions, includeBase, baseByFeed
         );
         baseOverlay.powerSeries = baseSeries;
         renderBalanceWarning(warnings);
@@ -2890,7 +2983,7 @@
                 color: "#f59e0b",
                 pastelColor: "rgba(254, 240, 138, 0.95)",
             },
-        ].filter(item => item.energyWh > 0 || item.modelKey === "__other__" || focusedAppliance !== null);
+        ].filter(item => item.energyWh > 0 || item.modelKey === "__other__");
         if (includeBase) {
             items.push({
                 modelKey: baseOverlay.modelKey,
@@ -3010,22 +3103,42 @@
         renderSignalChart(fullSignalSeries);
     }
 
-    function focusSeries(key) {
-        residualPending = null;
-        focusedAppliance = key;
-        if (key === null) baseOverlay.hidden = false;
-        residualOverlay.powerSeries = [];
-        for (const p of legendSeries()) p.hidden = p === residualOverlay;
+    function showJointSeries() {
+        comparisonKeys = null;
+        resetResidualOverlay();
+        for (const p of activeInlinePredictions) p.hidden = false;
+        baseOverlay.hidden = false;
+    }
+
+    function comparisonSeries(key) {
+        const cache = key.startsWith("physical:") ? activeInlinePredictions : individualPredictions;
+        return cache.find(p => p.modelKey === key);
+    }
+
+    function addToComparison(key) {
+        if (comparisonKeys === null || physicalSensors.some(s => s.subtract && sensorKey(s.sensor_id) === key)) {
+            resetResidualOverlay();
+        }
+        if (comparisonKeys === null) comparisonKeys = new Set();
+        comparisonKeys.add(key);
+        const prediction = comparisonSeries(key);
+        if (prediction) prediction.hidden = false;
     }
 
     function activateAppliance(key, sensor = null) {
         if (isDisaggregationRunning || signalLoading) return;
-        if (!activeInlinePredictions.some(p => p.modelKey === key)) {
-            if (sensor) return showReadings(sensor);
+        statusMessage?.classList.remove("active");
+        if (comparisonKeys?.has(key)) {
+            comparisonKeys.delete(key);
+            if (sensor?.subtract) resetResidualOverlay();
+        } else if (comparisonSeries(key)) {
+            addToComparison(key);
+        } else if (sensor) {
+            return showReadings(sensor);
+        } else {
             const model = currentEmbeddings.find(e => e.model_key === key);
             return openPredictionPreview(key, model?.name || key);
         }
-        focusSeries(key);
         renderInlinePredictionUi();
         renderSignalChart(fullSignalSeries);
         focusSignalChartOnMobile();
@@ -3068,7 +3181,13 @@
     }
 
     function clearInlinePrediction(modelKey = null) {
-        if (!modelKey || focusedAppliance === modelKey) focusedAppliance = null;
+        if (modelKey) {
+            comparisonKeys?.delete(modelKey);
+            individualPredictions = individualPredictions.filter(p => p.modelKey !== modelKey);
+        } else {
+            comparisonKeys = null;
+            individualPredictions = [];
+        }
         activeInlinePredictions = modelKey
             ? activeInlinePredictions.filter((prediction) => prediction.modelKey !== modelKey)
             : [];
@@ -3527,12 +3646,14 @@
                 !activeInlinePredictions.some(p => p.modelKey === sensorKey(s.sensor_id)));
             const unavailable = await loadReadings(required);
             if (disposed) return;
-            const previous = focusedAppliance;
-            focusSeries(modelKey);
+            const previous = comparisonKeys;
+            addToComparison(modelKey);
             try {
                 await previewFeed(modelMainsId, embedding);
             } catch (error) {
-                focusedAppliance = previous;
+                if (disposed) return;
+                comparisonKeys?.delete(modelKey);
+                comparisonKeys = previous;
                 throw error;
             } finally {
                 if (!disposed) {
@@ -3552,10 +3673,11 @@
     }
 
     function colorForInlinePrediction(modelKey, fallbackIndex) {
-        const existing = activeInlinePredictions.find((prediction) => prediction.modelKey === modelKey);
+        const sources = [...activeInlinePredictions, ...individualPredictions];
+        const existing = sources.find(prediction => prediction.modelKey === modelKey);
         if (existing?.color) return existing.color;
 
-        const usedColors = new Set(activeInlinePredictions.map((prediction) => prediction.color).filter(Boolean));
+        const usedColors = new Set(sources.map((prediction) => prediction.color).filter(Boolean));
         const availableColor = PREVIEW_OVERLAY_COLORS.find((color) => !usedColors.has(color));
         return availableColor || PREVIEW_OVERLAY_COLORS[fallbackIndex % PREVIEW_OVERLAY_COLORS.length];
     }
@@ -3596,7 +3718,7 @@
         return targetSeries;
     }
 
-    function mergePredictionChunk(chunkPayload) {
+    function mergePredictionChunk(chunkPayload, target) {
         const predictions = Array.isArray(chunkPayload?.predictions) ? chunkPayload.predictions : [];
         if (!predictions.length) {
             return 0;
@@ -3612,7 +3734,7 @@
             const mainSensorId = prediction.main_sensor_id || prediction.mains_sensor_id || modelAssignedMainsIdByKey(modelKey);
             if (!powerSeries.length && !stateSeries.length) return;
 
-            const existing = activeInlinePredictions.find((item) => item.modelKey === modelKey);
+            const existing = target.find((item) => item.modelKey === modelKey);
             if (existing) {
                 existing.mainSensorId = existing.mainSensorId || mainSensorId || null;
                 existing.mainsSensorId = existing.mainsSensorId || mainSensorId || null;
@@ -3620,7 +3742,7 @@
                 appendSeriesPoints(existing.stateSeries, stateSeries);
             } else {
                 addedModel = true;
-                activeInlinePredictions.push({
+                target.push({
                     modelKey,
                     modelName: prediction.model_name || modelKey,
                     mainSensorId: mainSensorId || null,
@@ -3662,10 +3784,11 @@
         });
         const job = await response.json();
         if (!response.ok || !job.job_id) throw new Error(job.message || "Could not start preview.");
+        const target = model ? individualPredictions : activeInlinePredictions;
         const merge = payload => mergePredictionChunk({
             predictions: (payload.predictions || []).map(p => ({...p, main_sensor_id: feedId})),
-        });
-        const previous = activeInlinePredictions.slice();
+        }, target);
+        const previousLength = target.length;
         try {
             const result = await waitForPredictionPreviewJob(job.job_id, {onChunk: merge});
             if (model) {
@@ -3673,10 +3796,12 @@
             } else {
                 merge(result);
             }
-            if (activeInlinePredictions.length === previous.length) throw new Error("No estimates available.");
+            if (target.length === previousLength || (model && !comparisonSeries(model.model_key)?.powerSeries.length)) {
+                throw new Error("No estimates available.");
+            }
         } catch (error) {
             // Partial chunks from a failed job must never be treated as cached estimates.
-            activeInlinePredictions = previous;
+            target.length = previousLength;
             throw error;
         }
     }
@@ -3772,7 +3897,7 @@
             const linked = visibleSensors().filter(s => !cached.has(sensorKey(s.sensor_id)));
             const failures = await loadReadings(linked);
             if (disposed) return;
-            focusSeries(null);
+            showJointSeries();
             for (const mains of groups) {
                 const id = mains.sensor_id;
                 const models = currentEmbeddings.filter(e => modelAssignedMainsId(e) === id);
@@ -4349,6 +4474,10 @@
 
     function resetResiduals() {
         residualCache.clear();
+        resetResidualOverlay();
+    }
+
+    function resetResidualOverlay() {
         residualPending = null;
         residualOverlay.powerSeries = [];
         residualOverlay.hidden = true;
@@ -4398,12 +4527,12 @@
     }
 
     function legendSeries() {
-        const all = focusedAppliance === null;
-        const group = activeInlinePredictions.filter(p => all || p.modelKey === focusedAppliance);
+        const all = comparisonKeys === null;
+        const group = all ? activeInlinePredictions.slice() : Array.from(comparisonKeys, comparisonSeries).filter(Boolean);
         if (!group.length) return [];
         const meters = subtractionMeters(group);
         if (meters.length) {
-            residualOverlay.modelName = all ? "Residual Mains" : "Mains \u2212 " + meters[0].modelName;
+            residualOverlay.modelName = all || meters.length > 1 ? "Residual Mains" : "Mains \u2212 " + meters[0].modelName;
             group.push(residualOverlay);
         }
         if (all) group.push(baseOverlay);
@@ -4588,6 +4717,11 @@
                 if (item.subtract) {
                     // A previously unavailable sensor may now change the input.
                     activeInlinePredictions = activeInlinePredictions.filter(p => p.measured || p.mainSensorId !== item.main_sensor_id);
+                    individualPredictions = individualPredictions.filter(p => {
+                        if (p.mainSensorId !== item.main_sensor_id) return true;
+                        comparisonKeys?.delete(p.modelKey);
+                        return false;
+                    });
                     resetResiduals();
                 }
                 upsertInlinePrediction({
@@ -4611,8 +4745,8 @@
         focusSignalChartOnMobile();
         try {
             const missing = await loadReadings([item]);
-            if (!missing.length) focusSeries(sensorKey(item.sensor_id));
             if (disposed) return;
+            if (!missing.length) addToComparison(sensorKey(item.sensor_id));
             renderInlinePredictionUi();
             renderSignalChart(fullSignalSeries);
             if (missing.length) showMessage("No readings for " + missing.join(", "), "error");
@@ -4969,7 +5103,8 @@
         baseByFeed.clear();
         fullSignalSeries = [];
         activeInlinePredictions = [];
-        focusedAppliance = null;
+        individualPredictions = [];
+        comparisonKeys = null;
         renderInlinePredictionUi();
         showChartLoading();
         try {
@@ -5659,7 +5794,8 @@
         previewAllEmbeddingsButton = null;
         fullSignalSeries = [];
         activeInlinePredictions = [];
-        focusedAppliance = null;
+        individualPredictions = [];
+        comparisonKeys = null;
         currentEmbeddings = [];
         currentMains = [];
         currentApplianceMains = {};

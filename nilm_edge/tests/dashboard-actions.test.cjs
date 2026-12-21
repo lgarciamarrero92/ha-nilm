@@ -44,22 +44,24 @@ function dashboard() {
     return {run, requests: context.requests};
 }
 
-test("cards always select a single appliance, and decomposition restores all cached curves", async () => {
+test("comparison adds, hides and removes independently, then restores the joint view", async () => {
     const {run, requests} = dashboard();
-    for (let i = 0; i < 2; i++) {
-        run('activateAppliance("washer")');
-        assert.equal(run("legendSeries().length"), 1);
-        assert.equal(run("pieKeys"), "washer");
-    }
+    run('individualPredictions = [{modelKey:"washer",modelName:"Washer",mainSensorId:"main"}]');
+    run('activateAppliance("washer")');
+    assert.equal(run("pieKeys"), "washer");
     run('activateAppliance(sensorKey("plug"), physicalSensors[0])');
-    assert.equal(run("legendSeries().length"), 1);
+    assert.equal(run("pieKeys"), "washer,physical:plug");
+    run('toggleSeries("washer")');
     assert.equal(run("pieKeys"), "physical:plug");
-    run('toggleSeries(sensorKey("plug"))');
-    assert.equal(run("pieKeys"), "");
+    assert.equal(run("legendSeries().length"), 2);
+    run('activateAppliance("washer")');
     assert.equal(run("legendSeries().length"), 1);
+    run('activateAppliance(sensorKey("plug"), physicalSensors[0])');
+    assert.equal(run("legendSeries().length"), 0);
+    run('activateAppliance("washer")');
+    assert.equal(run("pieKeys"), "washer");
     await run("openAllPredictionPreviews()");
     assert.equal(run("pieKeys"), "washer,physical:plug,__baseload__");
-    assert.equal(run("legendSeries().length"), 3);
     assert.deepEqual(requests, []);
 });
 
@@ -114,9 +116,9 @@ test("residual is opt-in on the plot, signed and independent of the pie and infe
     assert.equal(JSON.stringify(requests[0].payload),JSON.stringify({
         timestamps_ms:[0,8000],mains_w:[100,200],meters_w:[[110,30]],
     }));
-    run('activateAppliance("washer")');
-    assert.equal(run("legendSeries().length"),1);
-    run("focusSeries(null)");
+    run('activateAppliance("physical:plug",physicalSensors[0])');
+    assert.equal(run("legendSeries().length"),0);
+    run("showJointSeries()");
     assert.equal(run("residualOverlay.hidden"),true);
     assert.equal(run("legendSeries().length"),4);
     run("physicalSensors[0].subtract=false");
@@ -138,7 +140,7 @@ test("combined residual sums independently processed feeds and ignores unselecte
             activeInlinePredictions.push({entity:id,mainSensorId:"other",measured:true,
                 modelName:id,modelKey:sensorKey(id),powerSeries:pair(70)});
         }
-        focusSeries(null);
+        showJointSeries();
         toggleSeries("__residual__");
     `);
     assert.equal(run("residualOverlay.powerSeries[0].y"),410);
@@ -231,12 +233,15 @@ test("joint results replace solo estimates even at identical timestamps and are 
     await cold.run("openAllPredictionPreviews()");
     const {run,requests} = batchDashboard();
     await run('activateAppliance("washer")');
-    assert.equal(run("activeInlinePredictions[0].powerSeries[0].y"),99);
+    assert.equal(run("legendSeries()[0].powerSeries[0].y"),99);
     await run("openAllPredictionPreviews()");
     const values = "JSON.stringify(activeInlinePredictions.map(p=>p.powerSeries))";
     assert.equal(run(values),cold.run(values));
     assert.equal(run("activeInlinePredictions[0].powerSeries[0].y"),10);
-    await run('activateAppliance("oven");openAllPredictionPreviews()');
+    await run('activateAppliance("washer")');
+    assert.equal(run("legendSeries()[0].powerSeries[0].y"),99);
+    await run('openAllPredictionPreviews()');
+    assert.equal(run("legendSeries()[0].powerSeries[0].y"),10);
     assert.deepEqual(requests,["embeddings/washer/preview@main","embeddings/preview-all@main"]);
     await run('currentEmbeddings[0].updated_at="new";openAllPredictionPreviews()');
     assert.equal(requests.length,3);
@@ -294,4 +299,38 @@ test("overlapping history reads are bounded, ordered and tolerate one unavailabl
     assert.equal(run("peak"),4);
     assert.equal(run("failures.join()"),"S2");
     assert.equal(run("feedMeters('main').map(p=>p.entity).join()"),"s0,s1,s3,s4,s5,s6,s7,s8");
+});
+
+test("joint first never substitutes for independent estimates of multiple models", async()=>{
+    const {run,requests}=batchDashboard();
+    await run("openAllPredictionPreviews()");
+    await run('activateAppliance("washer")');
+    await run('activateAppliance("oven")');
+    assert.equal(run("legendSeries().map(p=>p.powerSeries[0].y).join()"),"99,99");
+    await run("openAllPredictionPreviews()");
+    assert.equal(run("legendSeries().filter(p=>p!==baseOverlay).map(p=>p.powerSeries[0].y).join()"),"10,11,12");
+    await run('activateAppliance("oven")');
+    assert.equal(run("legendSeries().length"),1);
+    assert.deepEqual(requests,["embeddings/preview-all@main","embeddings/washer/preview@main","embeddings/oven/preview@main"]);
+    run("clearInlinePrediction()");
+    assert.equal(run("individualPredictions.length+legendSeries().length"),0);
+});
+
+test("failed individual stream leaves selected curves and joint results intact", async()=>{
+    const {run,requests}=batchDashboard();
+    await run("openAllPredictionPreviews()");
+    await run('activateAppliance("washer")');
+    await run(`
+        waitForPredictionPreviewJob=async(id,{onChunk})=>{
+            onChunk({predictions:[{model_key:"oven",power_series:[{x:0,y:5}]}]});
+            throw Error("interrupted");
+        };
+        activateAppliance("oven");
+    `);
+    assert.equal(run("legendSeries().map(p=>p.modelKey).join()"),"washer");
+    assert.equal(run("individualPredictions.length"),1);
+    assert.equal(run("comparisonKeys.has('oven')"),false);
+    await run("openAllPredictionPreviews()");
+    assert.equal(run("legendSeries().length"),4);
+    assert.equal(requests.length,3);
 });
