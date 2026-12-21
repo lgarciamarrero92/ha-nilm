@@ -55,12 +55,31 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         assert.deepEqual(writes.map(items=>items.find(item=>item.sensor_id===id)?.subtract),[true,false,undefined]);
         await click('[data-physical-action="plot"]');
         const residual = '[data-toggle-series="__residual__"]';
+        const residualRequest = page.waitForRequest(r => new URL(r.url()).pathname === "/dashboard/residual");
         await click(residual);
+        const timeline = (await residualRequest).postDataJSON().timestamps_ms;
         await get(residual+'[aria-pressed="true"]').waitFor();
         const rows = get("[data-comparison-key]");
         assert.equal(await rows.count(),1);
         assert.equal(await get("#signalPredictionShareWrap").isVisible(),false);
         const jobs = [];
+        const checkAlignment = async () => {
+            const series = await page.evaluate(() => Chart.getChart("mainsSignalChart").data.datasets.map(d => {
+                const points = d.fullPredictionPowerSeries || d.data;
+                const aligned = points.every((p,i) => p.x === points[0].x + i*8000);
+                return [d.label, points.length, points[0]?.x, points.at(-1)?.x, aligned];
+            }));
+            assert.ok(series.some(([label]) => label.includes("Estimated")), JSON.stringify(series));
+            const [, , start, end] = series[0];
+            assert.equal(end-start, 86400000);
+            // Chart rendering decimates the mains. The subtraction request
+            // contains its full grid, with exactly 598 extra online_v1 samples.
+            assert.equal(timeline.length, 10801 + 598);
+            assert.ok(timeline.every((x,i) => x === start + (i-598)*8000));
+            for (const [, n, first, last, aligned] of series.slice(1)) {
+                assert.deepEqual([n,first,last,aligned], [10801,start,end,true], JSON.stringify(series));
+            }
+        };
         page.on("request", request => {
             const url = new URL(request.url());
             if (request.method()==="POST" && url.pathname.startsWith("/embeddings/")) jobs.push(url.pathname);
@@ -68,6 +87,7 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         await click("[data-embedding-preview]");
         await get("#previewAllEmbeddingsButton:enabled").waitFor({timeout:60000});
         assert.equal(await rows.count(),2);
+        await checkAlignment();
         const individual = await rows.last().innerText();
         await click('[data-physical-action="plot"]:not(.remove-from-plot)');
         await rows.nth(2).waitFor();
@@ -87,6 +107,7 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         assert.equal(await get(residual).count(),0);
         await click("#previewAllEmbeddingsButton");
         await page.getByText("Mains decomposition complete.",{exact:true}).waitFor({timeout:60000});
+        await checkAlignment();
         assert.match(jobs[0],/\/preview$/);
         assert.deepEqual(jobs.slice(1),["/embeddings/preview-all"]);
         await click("#previewAllEmbeddingsButton");

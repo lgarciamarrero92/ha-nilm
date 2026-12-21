@@ -64,6 +64,16 @@ class SubtractionTests(unittest.TestCase):
 
 
 class DashboardRouteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_seven_days_with_model_context(self):
+        app = web.Application(client_max_size=50 * 1024**2)
+        app.router.add_post("/dashboard/residual", dashboard_residual)
+        size = 7 * 86400 // 8 + 1 + 598
+        data = dict(timestamps_ms=grid(size), mains_w=[120] * size, meters_w=[[20] * size])
+        async with TestClient(TestServer(app)) as client:
+            response = await client.post("/dashboard/residual", json=data)
+            self.assertEqual(response.status, 200)
+            self.assertEqual((await response.json())["inference_w"], [100] * size)
+
     async def test_result_and_rejected_payload(self):
         app = web.Application()
         app.router.add_post("/dashboard/residual", dashboard_residual)

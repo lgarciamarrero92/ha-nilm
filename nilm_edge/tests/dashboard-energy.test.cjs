@@ -1,6 +1,26 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
-const {align, balance, compare, percentages, baseLoad, residual} = require("../www/js/dashboard-energy.js");
+const {align, balance, compare, percentages, baseLoad, residual, predictionProjector} = require("../www/js/dashboard-energy.js");
+
+test("native intervals conserve energy on the 8s display grid across chunk boundaries", () => {
+    const grid = Array.from({length:6},(_,i)=>({x:i*8000}));
+    for (const step of [1000, 4000, 7500, 8000, 10000, 16000, 20000]) {
+        const samples = Array.from({length:Math.floor(40000/step)+1},(_,i)=>({x:i*step,y:10+i*20}));
+        const native = samples.reduce((wh,p)=>wh+p.y*Math.min(step,40000-p.x),0);
+        const push = predictionProjector(grid,step);
+        const projected = samples.flatMap(p=>push([p]));
+        assert.deepEqual(push(samples),[]); // duplicate final payload
+        assert.deepEqual(projected.map(p=>p.x),grid.map(p=>p.x));
+        assert.equal(projected.slice(0,-1).reduce((wh,p)=>wh+p.y*8000,0),native);
+    }
+});
+
+test("a streamed estimate neither fills gaps nor extrapolates an incomplete bin",()=>{
+    const push=predictionProjector([0,8000,16000,24000,32000].map(x=>({x})),4000);
+    assert.deepEqual(push([{x:0,y:100}]),[]);
+    assert.deepEqual(push([{x:4000,y:0}]),[{x:0,y:50}]);
+    assert.deepEqual(push([{x:16000,y:5},{x:20000,y:7}]),[{x:8000,y:null},{x:16000,y:6}]);
+});
 
 const hour = 3600000;
 const series = (...values) => values.map((y, i) => ({x: i * hour, y}));

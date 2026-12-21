@@ -2217,13 +2217,30 @@
             .sort((a, b) => a.x - b.x);
     }
 
+    // Keep the original HA events for this range. A faster model must never
+    // see a reconstruction from the already averaged display samples.
+    const rawHistories = new Map();
     async function dashboardHistory(entityId, grid, fallbackUnit, bounds = signalBounds) {
-        const response = await fetch(buildHistoryUrlForSensor(entityId, bounds) + "&dashboard=1",
-            {signal: AbortSignal.timeout(60000)});
-        if (!response.ok) throw new Error("Missing history for " + entityId);
-        const [raw] = await response.json();
-        const unit = allSensorsById.get(entityId)?.unit_of_measurement || fallbackUnit;
-        return DashboardEnergy.align(raw || [], grid, unit);
+        const key = JSON.stringify([entityId, bounds.endUtc.getTime()]);
+        let cached = rawHistories.get(key);
+        if (!cached || cached.start > bounds.startUtc.getTime()) {
+            const request = (async () => {
+                const response = await fetch(buildHistoryUrlForSensor(entityId, bounds) + "&dashboard=1",
+                    {signal: AbortSignal.timeout(60000)});
+                if (!response.ok) throw new Error("Missing history for " + entityId);
+                const [raw] = await response.json();
+                return {raw:raw || [], unit:allSensorsById.get(entityId)?.unit_of_measurement || fallbackUnit};
+            })();
+            cached = {start:bounds.startUtc.getTime(), request};
+            rawHistories.set(key, cached);
+            request.catch(() => {
+                if (rawHistories.get(key) === cached) rawHistories.delete(key);
+            });
+        }
+        const {raw, unit} = await cached.request;
+        const aligned = DashboardEnergy.align(raw, grid, unit);
+        if (!aligned.some(p => Number.isFinite(p.y)) && rawHistories.get(key) === cached) rawHistories.delete(key);
+        return aligned;
     }
 
     function escapeDashboardTrainingHtml(value) {
@@ -3137,7 +3154,7 @@
             return showReadings(sensor);
         } else {
             const model = currentEmbeddings.find(e => e.model_key === key);
-            return openPredictionPreview(key, model?.name || key);
+            return openPredictionPreview(key, model ? applianceModelLabel(model) : key);
         }
         renderInlinePredictionUi();
         renderSignalChart(fullSignalSeries);
@@ -3161,8 +3178,11 @@
         }
 
         signalPredictionPanel.classList.remove("hidden");
-        signalPredictionMeta.textContent = "";
-        signalPredictionMeta.style.display = "none";
+        const partial = visible.filter(p => p.partialHistory).map(p => p.modelName);
+        signalPredictionMeta.textContent = partial.length
+            ? "Incomplete history for " + partial.join(", ") + ". Estimates cover only part of the selected range."
+            : "";
+        signalPredictionMeta.style.display = partial.length ? "block" : "none";
 
         signalPredictionList.innerHTML = legend.map(prediction => `
             <button type="button" class="prediction-overlay-chip"
@@ -3761,32 +3781,124 @@
         return changed;
     }
 
-    async function inferenceInput(feedId) {
+    // History before the displayed range is shared by the rolling base and
+    // offline models. Keep the end point out of the prefix to avoid a duplicate.
+    const priorHistory = new Map();
+    function priorSamples(source, count, step = DASHBOARD_DISPLAY_SAMPLE_MS) {
+        const id = source.sensor_id;
+        const key = JSON.stringify([id, step]);
+        const endUtc = signalBounds.startUtc;
+        const cached = priorHistory.get(key);
+        if (cached?.end === endUtc.getTime() && cached.count >= count) {
+            return cached.request.then(points => points.slice(-count));
+        }
+        const startUtc = new Date(endUtc.getTime() - count * step);
+        const timeline = Array.from({length: count + 1}, (_, i) =>
+            ({x: startUtc.getTime() + i * step}));
+        const request = dashboardHistory(id, timeline, source.unit || "W", {startUtc, endUtc})
+            .then(points => points.slice(0, -1));
+        priorHistory.set(key, {end: endUtc.getTime(), count, request});
+        request.catch(() => {
+            if (priorHistory.get(key)?.request === request) priorHistory.delete(key);
+        });
+        return request;
+    }
+
+    function contextCount(id, step = DASHBOARD_DISPLAY_SAMPLE_MS) {
+        const durations = currentEmbeddings.filter(m => modelAssignedMainsId(m) === id &&
+            (m.preview_step_ms ?? DASHBOARD_DISPLAY_SAMPLE_MS) === step)
+            .map(m => m.preview_context_ms ?? 0);
+        const ms = Math.max(0, ...durations);
+        if (!Number.isFinite(ms) || ms > 86400000) throw new Error("Unsupported model history length.");
+        return Math.ceil(ms / step);
+    }
+
+    async function previewPrefix(id, selected, count, step = DASHBOARD_DISPLAY_SAMPLE_MS, grid = feedSignals.get(id)) {
+        // A prefix must join a valid first interval. Otherwise the worker
+        // could carry its last value across an outage at the left edge.
+        if (!count || !Number.isFinite(grid?.[0]?.y)) return [];
+        const sources = [currentMains.find(m => m.sensor_id === id),
+            ...selected.map(p => physicalSensors.find(s => s.sensor_id === p.entity))];
+        const prior = await mapHistory(sources, source => priorSamples(source, count, step));
+        if (disposed || prior.some(r => r.error || r.value.length !== count)) return [];
+        // Never allow the worker's hold-last-value resampler to bridge an
+        // explicit outage in the warm-up data. Numeric zero is a valid sample.
+        let start = count;
+        while (start && prior.every(r => Number.isFinite(r.value[start - 1].y))) start--;
+        return prior.map(r => r.value.slice(start));
+    }
+
+    async function inferenceInput(feedId, step = DASHBOARD_DISPLAY_SAMPLE_MS) {
         if (!feedSignals.get(feedId)?.length) throw new Error("Missing mains history for " + feedId);
         const grid = feedSignals.get(feedId);
         const meters = subtractionMeters(feedMeters(feedId));
-        if (!meters.length) return grid.filter(p => Number.isFinite(p.y));
-        const result = await residualForFeed(feedId, meters);
+        const count = contextCount(feedId, step);
+        if (step !== DASHBOARD_DISPLAY_SAMPLE_MS) {
+            const start = signalBounds.startUtc.getTime(), end = signalBounds.endUtc.getTime();
+            const n = Math.ceil((end-start)/step);
+            if (n + count > 8 * 86400) throw new Error("Too many model samples. Select a shorter range.");
+            const timeline = Array.from({length:n+1}, (_, i) => ({x:Math.min(start + i*step, end)}));
+            const sources = [currentMains.find(m => m.sensor_id === feedId),
+                ...meters.map(p => physicalSensors.find(s => s.sensor_id === p.entity))];
+            const histories = await mapHistory(sources, source =>
+                dashboardHistory(source.sensor_id, timeline, source.unit || "W"));
+            const failed = histories.find(r => r.error);
+            if (failed) throw failed.error;
+            // The final boundary is needed for integration even if it is not
+            // itself a native prediction timestamp.
+            if ((end-start) % step) histories.forEach(r => r.value.pop());
+            const prior = await previewPrefix(feedId, meters, count, step, histories[0].value);
+            const [mains, ...readings] = histories.map((r,i) => (prior[i] || []).concat(r.value));
+            if (!readings.length) return mains.filter(p => Number.isFinite(p.y));
+            const result = await calculateResidual(mains, readings.map(powerSeries => ({powerSeries})));
+            return mains.map(({x},i) => ({x,y:result.inference_w[i]})).filter(p => Number.isFinite(p.y));
+        }
+        if (!meters.length) {
+            const [prefix = []] = await previewPrefix(feedId, [], count);
+            return prefix.concat(grid).filter(p => Number.isFinite(p.y));
+        }
+        const result = await residualForFeed(feedId, meters, count);
         if (disposed || grid !== feedSignals.get(feedId)) throw new Error("Dashboard history changed.");
-        return grid.map(({x}, i) => ({x, y: result.inference_w[i]})).filter(p => Number.isFinite(p.y));
+        return result.prefix.concat(grid.map(({x}, i) => ({x, y: result.inference_w[i]})))
+            .filter(p => Number.isFinite(p.y));
     }
 
-    async function previewFeed(feedId, model = null) {
+    async function previewFeed(feedId, model = null, bundle = model) {
         const {startUtc, endUtc} = signalBounds;
+        const step = bundle?.preview_step_ms === undefined ? DASHBOARD_DISPLAY_SAMPLE_MS : bundle.preview_step_ms;
+        if (!Number.isSafeInteger(step) || step <= 0) throw new Error("Invalid model sampling period.");
+        const input = await inferenceInput(feedId, step);
+        if (input.length < 2) throw new Error("Insufficient mains history for this model.");
+        if (disposed || signalBounds.startUtc !== startUtc) throw new Error("Dashboard history changed.");
+        const start = startUtc.getTime(), end = endUtc.getTime();
+        const inRange = points => Array.isArray(points) ? points.filter(p => p.x >= start && p.x <= end) : [];
         const endpoint = model ? `embeddings/${encodeURIComponent(model.model_key)}/preview` : "embeddings/preview-all";
         const response = await fetch(endpoint, {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({
-                start: startUtc.toISOString(), end: endUtc.toISOString(),
-                main_sensor_id: feedId, mains_points: await inferenceInput(feedId),
+                start: new Date(Math.min(input[0]?.x ?? start, start)).toISOString(), end: endUtc.toISOString(),
+                main_sensor_id: feedId, mains_points: input, bundle_id: bundle?.bundle_id, step_ms: step,
             }),
         });
         const job = await response.json();
         if (!response.ok || !job.job_id) throw new Error(job.message || "Could not start preview.");
         const target = model ? individualPredictions : activeInlinePredictions;
+        const projectors = new Map();
+        const expected = new Map((model ? [model] : currentEmbeddings.filter(m =>
+            m.bundle_id === bundle?.bundle_id && modelAssignedMainsId(m) === feedId))
+            .map(m => [m.model_key, m]));
         const merge = payload => mergePredictionChunk({
-            predictions: (payload.predictions || []).map(p => ({...p, main_sensor_id: feedId})),
+            predictions: (payload.predictions || []).map(p => {
+                const entry = expected.get(p.model_key);
+                if (!entry) throw new Error("Unexpected model in preview. Refresh the dashboard.");
+                if (!projectors.has(p.model_key)) {
+                    projectors.set(p.model_key, DashboardEnergy.predictionProjector(feedSignals.get(feedId), step));
+                }
+                return {...p, main_sensor_id: feedId, model_name: applianceModelLabel(entry),
+                    power_series: projectors.get(p.model_key)(inRange(p.power_series)),
+                    state_series: inRange(p.state_series)};
+            }),
         }, target);
         const previousLength = target.length;
         try {
@@ -3796,8 +3908,14 @@
             } else {
                 merge(result);
             }
-            if (target.length === previousLength || (model && !comparisonSeries(model.model_key)?.powerSeries.length)) {
+            if (target.length === previousLength ||
+                target.slice(previousLength).some(p => !p.powerSeries.some(point => Number.isFinite(point.y)))) {
                 throw new Error("No estimates available.");
+            }
+            for (const p of target.slice(previousLength)) {
+                p.partialHistory = p.powerSeries.some(point => !Number.isFinite(point.y)) ||
+                    p.powerSeries[0]?.x > start ||
+                    p.powerSeries.at(-1)?.x < end - DASHBOARD_DISPLAY_SAMPLE_MS;
             }
         } catch (error) {
             // Partial chunks from a failed job must never be treated as cached estimates.
@@ -3834,24 +3952,17 @@
         const grid = feedSignals.get(id);
         if (!grid?.length || baseByFeed.has(id)) return;
         const meters = feedMeters(id);
-        const endUtc = signalBounds.startUtc;
-        const startUtc = new Date(endUtc.getTime() - DashboardEnergy.baseWindowMs);
-        const timeline = [];
-        for (let x = startUtc.getTime(); x < endUtc.getTime(); x += DASHBOARD_DISPLAY_SAMPLE_MS) {
-            timeline.push({x});
-        }
-        timeline.push({x: endUtc.getTime()});
+        const count = DashboardEnergy.baseWindowMs / DASHBOARD_DISPLAY_SAMPLE_MS;
         // Fetch separately so a seven-day view stays within HA's request limit.
         let history = [];
         try {
             const sources = [mains, ...meters.map(p => physicalSensors.find(s => s.sensor_id === p.entity))];
-            const prior = await mapHistory(sources, source =>
-                dashboardHistory(source.sensor_id, timeline, source.unit || "W", {startUtc, endUtc}));
+            const prior = await mapHistory(sources, source => priorSamples(source, count));
             if (disposed) return;
             const failed = prior.find(r => r.error);
             if (failed) throw failed.error;
             const [priorMains, ...priorMeters] = prior.map(r => r.value);
-            history = DashboardEnergy.residual(priorMains, priorMeters).slice(0, -1);
+            history = DashboardEnergy.residual(priorMains, priorMeters);
         } catch (error) {
             console.warn("Base load will use available in-range history", id, error);
         }
@@ -3859,7 +3970,8 @@
     }
 
     function batchSignature(models) {
-        return JSON.stringify(models.map(m => [m.model_key, m.updated_at]));
+        return JSON.stringify(models.map(m => [m.model_key, m.updated_at, m.bundle_id,
+            m.preview_step_ms, m.preview_context_ms, m.preview_lookahead_ms]));
     }
 
     async function previewGroup(id, models) {
@@ -3875,7 +3987,15 @@
             p.modelKey === m.model_key && p.batchSignature === signature))) return;
         discard();
         if (!models.length) return;
-        await previewFeed(id);
+        const bundles = new Map(models.map(m => [m.bundle_id, m]));
+        try {
+            // One shared extraction pass per compatible set of appliances.
+            // Bound memory on Edge by loading only one architecture at a time.
+            for (const bundle of bundles.values()) await previewFeed(id, null, bundle);
+        } catch (error) {
+            discard();
+            throw error;
+        }
         const results = estimates();
         const missing = models.filter(m => !results.some(p => p.modelKey === m.model_key && p.powerSeries?.length));
         if (missing.length || results.length !== models.length) {
@@ -4253,7 +4373,7 @@
             borderWidth: 2,
             borderDash: prediction === residualOverlay ? [9, 4] : prediction === baseOverlay ? [6, 3] : [],
             tension: prediction.measured || prediction === residualOverlay || prediction === baseOverlay ? 0 : 0.15,
-            spanGaps: !prediction.measured && prediction !== residualOverlay && prediction !== baseOverlay,
+            spanGaps: false,
         }));
 
         mainsSignalChart = new Chart(ctx, {
@@ -4473,6 +4593,7 @@
     let residualPending = null;
 
     function resetResiduals() {
+        priorHistory.clear();
         residualCache.clear();
         resetResidualOverlay();
     }
@@ -4483,15 +4604,26 @@
         residualOverlay.hidden = true;
     }
 
-    async function residualForFeed(id, meters) {
+    async function residualForFeed(id, meters, count = contextCount(id)) {
         const grid = feedSignals.get(id);
         const selected = meters.filter(p => p.mainSensorId === id);
         if (!selected.length) return {signed_w: grid.map(p => p.y)};
-        const key = JSON.stringify([id, ...selected.map(p => p.entity)]);
+        const key = JSON.stringify([id, count, ...selected.map(p => p.entity)]);
         const cached = residualCache.get(key);
         if (cached?.grid === grid && selected.every((p, i) => cached.selected[i] === p)) return cached.request;
 
-        const request = calculateResidual(grid, selected);
+        // Correct transients across the boundary in a single pass. Only the
+        // inference request consumes the prefix, never the displayed residual.
+        const request = (async () => {
+            const [prefix = [], ...priorMeters] = await previewPrefix(id, selected, count);
+            const result = await calculateResidual(prefix.concat(grid), selected.map((p, i) =>
+                ({powerSeries: (priorMeters[i] || []).concat(p.powerSeries)})));
+            return {
+                prefix: prefix.map(({x}, i) => ({x, y: result.inference_w[i]})),
+                signed_w: result.signed_w.slice(prefix.length),
+                inference_w: result.inference_w.slice(prefix.length),
+            };
+        })();
         residualCache.set(key, {grid, selected, request});
         try {
             return await request;
@@ -4756,9 +4888,17 @@
         }
     }
 
+    function applianceModelLabel(embedding) {
+        const name = embedding.name || embedding.model_key;
+        const duplicate = embedding.bundle_id && currentEmbeddings.some(m =>
+            m.name === name && m.bundle_id !== embedding.bundle_id);
+        return duplicate ? name + " [" + embedding.bundle_id + "]" : name;
+    }
+
     function renderEmbeddingCard(embedding) {
         const card = document.createElement("div");
         card.className = "embedding-card";
+        const label = applianceModelLabel(embedding);
 
         const metadata = embedding.metadata || {};
         const supervisionMode = String(metadata.supervision_mode || "").toLowerCase();
@@ -4817,11 +4957,11 @@
             : "";
 
         const actions = embedding.deletable ? `
-            <button class="embedding-delete-btn" type="button" data-embedding-delete="${escapeDashboardTrainingHtml(embedding.model_key)}" data-embedding-label="${escapeDashboardTrainingHtml(embedding.name)}" title="Delete appliance model" aria-label="Delete appliance model">
+            <button class="embedding-delete-btn" type="button" data-embedding-delete="${escapeDashboardTrainingHtml(embedding.model_key)}" data-embedding-label="${escapeDashboardTrainingHtml(label)}" title="Delete appliance model" aria-label="Delete appliance model">
                 <i class="fas fa-trash-alt" aria-hidden="true"></i>
             </button>` : "";
         card.innerHTML = `
-            ${applianceHeader(embedding.name, false, actions)}
+            ${applianceHeader(label, false, actions)}
             <div class="embedding-meta">
                 Updated: <strong>${formatTimestamp(embedding.updated_at)}</strong>
             </div>
@@ -5098,6 +5238,7 @@
     async function fetchAndRenderSignal() {
         signalLoading = true;
         signalBounds = getSelectedRangeBounds();
+        rawHistories.clear();
         feedSignals.clear();
         resetResiduals();
         baseByFeed.clear();
@@ -5652,6 +5793,7 @@
 
     window.cleanupDashboardUI = function() {
         disposed = true;
+        rawHistories.clear();
         resetResiduals();
         dashboardFeedback = null;
         if (previewAllEmbeddingsButton && previewAllEmbeddingsHandler) previewAllEmbeddingsButton.removeEventListener("click", previewAllEmbeddingsHandler);

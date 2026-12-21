@@ -13,8 +13,8 @@ def _calculate(body):
         raise ValueError("Expected an object.")
     times = data.get("timestamps_ms")
     meters = data.get("meters_w")
-    # The longest dashboard range is seven days at eight-second intervals.
-    if not isinstance(times, list) or not 1 <= len(times) <= 7 * 86400 // 8 + 1:
+    # Up to eight days including context, bounded independently of display cadence.
+    if not isinstance(times, list) or not 1 <= len(times) <= 8 * 86400 + 1:
         raise ValueError("Invalid dashboard timeline length.")
     if not isinstance(meters, list) or not meters:
         raise ValueError("Expected sensor readings.")

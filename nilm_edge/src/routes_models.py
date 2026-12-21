@@ -932,7 +932,7 @@ async def _build_preview_all_results(model_entries, start_dt, end_dt, provided_p
         gc.collect()
 
 
-async def _run_preview_job(app, job_id, bundle_id, safe_name, start_dt, end_dt, provided_points=None, entity_id=None):
+async def _run_preview_job(app, job_id, bundle_id, safe_name, start_dt, end_dt, provided_points=None, entity_id=None, step_ms=None):
     try:
         bundle = get_bundle_by_id(app_state.model_bundles, bundle_id)
         if bundle is None:
@@ -990,6 +990,7 @@ async def _run_preview_job(app, job_id, bundle_id, safe_name, start_dt, end_dt, 
 
         payload = {
             "mode": "single",
+            "step_ms": step_ms,
             "stream_chunks": True,
             "batch_size": _batch_size(),
             "sensor_max_gap_s": _sensor_max_gap_s(),
@@ -1078,7 +1079,7 @@ async def _run_preview_job(app, job_id, bundle_id, safe_name, start_dt, end_dt, 
         gc.collect()
 
 
-async def _run_preview_all_job(app, job_id, model_entries, start_dt, end_dt, provided_points=None, entity_id=None):
+async def _run_preview_all_job(app, job_id, model_entries, start_dt, end_dt, provided_points=None, entity_id=None, step_ms=None):
     try:
         await _set_preview_job(app, job_id, {
             "status": "running",
@@ -1097,7 +1098,8 @@ async def _run_preview_all_job(app, job_id, model_entries, start_dt, end_dt, pro
             bundle = get_bundle_by_id(app_state.model_bundles, bundle_id)
             if bundle is None or not safe_name or not mains_sensor_id:
                 continue
-            grouped_model_entries.setdefault(mains_sensor_id, []).append({
+            # One extractor, time grid and set of appliance heads per worker.
+            grouped_model_entries.setdefault((mains_sensor_id, bundle_id), []).append({
                 "bundle_id": bundle_id,
                 "safe_name": safe_name,
                 "model_name": safe_name,
@@ -1127,9 +1129,10 @@ async def _run_preview_all_job(app, job_id, model_entries, start_dt, end_dt, pro
         completed_predictions = 0
         emitted_chunks = False
 
-        for group_index, (mains_sensor_id, payload_models) in enumerate(groups, start=1):
+        single_feed = len({key[0] for key in grouped_model_entries}) == 1
+        for group_index, ((mains_sensor_id, _), payload_models) in enumerate(groups, start=1):
             points = []
-            group_provided_points = provided_points if entity_id or total_groups == 1 else None
+            group_provided_points = provided_points if entity_id or single_feed else None
             async for history_update in _load_preview_points(
                 start_dt,
                 end_dt,
@@ -1165,6 +1168,7 @@ async def _run_preview_all_job(app, job_id, model_entries, start_dt, end_dt, pro
 
             async for update in _stream_preview_worker({
                 "mode": "all",
+                "step_ms": step_ms,
                 "batch_size": _batch_size(),
                 "sensor_max_gap_s": _sensor_max_gap_s(),
                 "preserve_history_holds": True,
@@ -1238,6 +1242,7 @@ async def _run_preview_all_job(app, job_id, model_entries, start_dt, end_dt, pro
 async def get_embeddings_handler(request):
     try:
         embeddings = []
+        preview_settings = {}
         for model_entry in list_saved_models(app_state.MODELS_ROOT):
             bundle_id = model_entry["bundle_id"]
             name = model_entry["appliance_name"]
@@ -1246,6 +1251,21 @@ async def get_embeddings_handler(request):
             if bundle is None:
                 continue
             stat = os.stat(path)
+            if bundle_id not in preview_settings:
+                try:
+                    settings = load_model_settings(os.path.join(bundle.inference_dir, "model_settings.json"))
+                    step = round(settings.frequency_s * 1000)
+                    if step <= 0 or abs(step - settings.frequency_s * 1000) > 1e-6:
+                        raise ValueError("Prediction period must be a positive whole number of milliseconds")
+                    preview_settings[bundle_id] = {
+                        "preview_step_ms": step,
+                        "preview_context_ms": settings.pred_idx * step,
+                        "preview_lookahead_ms": (settings.sequence_length - 1 - settings.pred_idx) * step,
+                    }
+                except (OSError, KeyError, TypeError, ValueError, OverflowError) as exc:
+                    # Keep other cards usable if one bundle cannot be loaded.
+                    print(f"Cannot read preview settings for {bundle_id}: {exc}")
+                    preview_settings[bundle_id] = {"preview_step_ms": None}
             metadata = load_embedding_metadata(bundle_models_dir(app_state.MODELS_ROOT, bundle_id), name) or {}
             model_key = make_model_key(bundle_id, name)
             mains_assignment = app_state.get_model_mains_assignment(model_key)
@@ -1256,6 +1276,7 @@ async def get_embeddings_handler(request):
                 "bundle_mode": bundle.mode,
                 "bundle_version": bundle.model_version,
                 "bundle_label": bundle.label,
+                **preview_settings[bundle_id],
                 "file_name": os.path.basename(path),
                 "path": path,
                 "updated_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
@@ -1404,7 +1425,9 @@ async def start_preview_embedding_handler(request):
         })
         model_assignment = app_state.get_model_mains_assignment(make_model_key(bundle_id, safe_name))
         entity_id = requested_entity_id or model_assignment.get("sensor_id")
-        asyncio.create_task(_run_preview_job(request.app, job_id, bundle_id, safe_name, start_dt, end_dt, provided_points=provided_points, entity_id=entity_id))
+        step_ms = data.get("step_ms") if request.method == "POST" else None
+        asyncio.create_task(_run_preview_job(request.app, job_id, bundle_id, safe_name, start_dt, end_dt,
+                                             provided_points=provided_points, entity_id=entity_id, step_ms=step_ms))
         return web.json_response({"status": "accepted", "job_id": job_id})
     except ValueError as exc:
         return web.json_response({"status": "error", "message": str(exc)}, status=400)
@@ -1423,6 +1446,7 @@ async def start_preview_all_embeddings_handler(request):
         start_raw = str(data.get("start") or "").strip()
         end_raw = str(data.get("end") or "").strip()
         provided_points = data.get("mains_points")
+        requested_bundle = str(data.get("bundle_id") or "").strip()
         requested_entity_id = str(data.get("main_sensor_id") or data.get("mains_sensor_id") or "").strip() or None
         if requested_entity_id and app_state.get_mains_entry(requested_entity_id) is None:
             return web.json_response({"status": "error", "message": "Unknown mains sensor."}, status=400)
@@ -1437,6 +1461,8 @@ async def start_preview_all_embeddings_handler(request):
         model_entries = []
         for model_entry in list_saved_models(app_state.MODELS_ROOT):
             bundle_id = model_entry["bundle_id"]
+            if requested_bundle and bundle_id != requested_bundle:
+                continue
             safe_name = model_entry["appliance_name"]
             bundle = get_bundle_by_id(app_state.model_bundles, bundle_id)
             if bundle is None:
@@ -1466,7 +1492,9 @@ async def start_preview_all_embeddings_handler(request):
             "percent": 0,
             "message": None,
         })
-        asyncio.create_task(_run_preview_all_job(request.app, job_id, model_entries, start_dt, end_dt, provided_points=provided_points, entity_id=requested_entity_id))
+        asyncio.create_task(_run_preview_all_job(request.app, job_id, model_entries, start_dt, end_dt,
+                                                 provided_points=provided_points, entity_id=requested_entity_id,
+                                                 step_ms=data.get("step_ms")))
         return web.json_response({"status": "accepted", "job_id": job_id})
     except ValueError as exc:
         return web.json_response({"status": "error", "message": str(exc)}, status=400)

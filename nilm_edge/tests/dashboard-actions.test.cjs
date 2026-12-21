@@ -228,6 +228,121 @@ function batchDashboard() {
     return fixture;
 }
 
+test("offline context is shared per feed, never displayed or counted, including streamed chunks", async()=>{
+    const {run,requests}=batchDashboard();
+    await run(`(async()=>{
+        currentEmbeddings[0].preview_context_ms = 16000;
+        currentEmbeddings[1].preview_context_ms = 24000;
+        currentEmbeddings.push({model_key:"elsewhere", mains_sensor_id:"other", preview_context_ms:80000});
+        dashboardHistory = async (id, grid) => {
+            requests.push(grid.map(p=>p.x).join());
+            return grid.map(({x})=>({x,y:200}));
+        };
+        fetch = async (url,options) => {
+            const body = JSON.parse(options.body);
+            requests.push([Date.parse(body.start),Date.parse(body.end),...body.mains_points.map(p=>p.x)].join());
+            return {ok:true,json:async()=>({job_id:"solo"})};
+        };
+        waitForPredictionPreviewJob = async (_, {onChunk}) => {
+            const points = [-8000,0,8000,16000].map(x=>({x,y:x<0?900:50}));
+            onChunk({predictions:[{model_key:"washer",power_series:points.slice(0,2),state_series:points.slice(0,2)}]});
+            return {power_series:points, state_series:points};
+        };
+        await realPreviewFeed("main",currentEmbeddings[0]);
+        await inferenceInput("main");
+    })()`);
+    assert.deepEqual(requests,["-24000,-16000,-8000,0","-24000,8000,-24000,-16000,-8000,0,8000"]);
+    assert.equal(run("individualPredictions[0].powerSeries.map(p=>p.x).join()"),"0,8000");
+    assert.equal(run("individualPredictions[0].stateSeries.map(p=>p.x).join()"),"0,8000");
+    assert.equal(run("individualPredictions[0].partialHistory"),false);
+    assert.equal(run("DashboardEnergy.compare(feedSignals,individualPredictions,computeSeriesEnergyWh(fullSignalSeries))[0].percent"),50);
+});
+
+test("subtraction includes pre-roll, stops at unavailable samples and keeps the visible residual aligned",async()=>{
+    const {run,requests}=batchDashboard();
+    await run(`(async()=>{
+        currentEmbeddings[0].preview_context_ms = 24000;
+        physicalSensors=[{main_sensor_id:"main",sensor_id:"plug",subtract:true}];
+        activeInlinePredictions=[{mainSensorId:"main",entity:"plug",measured:true,
+            powerSeries:[{x:0,y:30},{x:8000,y:10}]}];
+        dashboardHistory=async (id,grid)=>grid.map(({x},i)=>({x,y:id==="main"?100:[10,null,0,30][i]}));
+        fetch=async (url,options)=>{
+            const body=JSON.parse(options.body);
+            requests.push(body.timestamps_ms.join(),body.meters_w[0].join());
+            const watts=body.mains_w.map((w,i)=>w-body.meters_w[0][i]);
+            return {ok:true,json:async()=>({signed_w:watts,inference_w:watts})};
+        };
+        requests.push((await inferenceInput("main")).map(p=>p.y).join());
+        requests.push((await residualForFeed("main",feedMeters("main"))).signed_w.join());
+    })()`);
+    assert.deepEqual(requests,["-8000,0,8000","0,30,10","100,70,90","70,90"]);
+});
+
+test("failed context falls back to actual visible data and marks partial estimates",async()=>{
+    const {run}=batchDashboard();
+    await run(`(async()=>{
+        currentEmbeddings[0].preview_context_ms=8000;
+        dashboardHistory=async()=>{throw Error("history unavailable")};
+        waitForPredictionPreviewJob=async()=>({power_series:[{x:8000,y:50}]});
+        await realPreviewFeed("main",currentEmbeddings[0]);
+    })()`);
+    assert.equal(run("individualPredictions[0].partialHistory"),true);
+    assert.equal(run("individualPredictions[0].powerSeries[0].x"),8000);
+    assert.equal(run("priorHistory.size"),0);
+});
+
+test("mixed bundles share raw history but never share extractor inputs or appliance keys", async()=>{
+    const {run,requests}=batchDashboard();
+    await run(`(async()=>{
+        signalBounds.endUtc=new Date(40000);
+        const grid=Array.from({length:6},(_,i)=>({x:i*8000}));
+        currentEmbeddings=[["fast","fridge",4000],["fast","oven",4000],["slow","fridge",10000]]
+            .map(([bundle_id,name,preview_step_ms])=>({bundle_id,name,preview_step_ms,
+                preview_context_ms:preview_step_ms,model_key:bundle_id+":"+name,mains_sensor_id:"main"}));
+        physicalSensors=[{main_sensor_id:"main",sensor_id:"plug",subtract:true,unit:"W"}];
+        let historyReads=0;
+        const originals={main:[{x:0,y:100},{x:4000,y:300},{x:8000,y:100}],plug:[{x:0,y:10},{x:4000,y:30},{x:8000,y:10}]};
+        const jobs=[];
+        fetch=async (url,options)=>{
+            const ok=data=>({ok:true,json:async()=>data});
+            if (url.startsWith("history/")) {
+                historyReads++;
+                const entity=url.includes("=main")?"main":"plug";
+                return ok([url.includes("1969")?[{x:-20000,y:entity==="main"?100:10}]:originals[entity]]);
+            }
+            const body=JSON.parse(options.body);
+            if (url==="dashboard/residual") {
+                const watts=body.mains_w.map((w,i)=>w-body.meters_w[0][i]);
+                return ok({signed_w:watts,inference_w:watts});
+            }
+            jobs.push(body);
+            requests.push([url,body.bundle_id,body.step_ms,body.mains_points.map(p=>p.x).join(),body.mains_points.map(p=>p.y).join()].join("|"));
+            return ok({job_id:jobs.length});
+        };
+        fullSignalSeries=await dashboardHistory("main",grid,"W");
+        feedSignals.set("main",fullSignalSeries);
+        activeInlinePredictions=[{modelKey:sensorKey("plug"),measured:true,entity:"plug",mainSensorId:"main",
+            powerSeries:await dashboardHistory("plug",grid,"W")}];
+        waitForPredictionPreviewJob=async id=>{
+            const job=jobs[id-1];
+            const power_series=job.mains_points.slice(1).map(({x},i)=>({x,y:10*i}));
+            if (id===1) return {power_series};
+            return {predictions:currentEmbeddings.filter(m=>m.bundle_id===job.bundle_id)
+                .map(m=>({model_key:m.model_key,power_series}))};
+        };
+        await realPreviewFeed("main",currentEmbeddings[2]);
+        await previewGroup("main",currentEmbeddings);
+        requests.push(historyReads);
+    })()`);
+    assert.deepEqual(requests,[
+        "embeddings/slow%3Afridge/preview|slow|10000|-10000,0,10000,20000,30000,40000|90,162,90,90,90,90",
+        "embeddings/preview-all|fast|4000|-4000,0,4000,8000,12000,16000,20000,24000,28000,32000,36000,40000|90,90,270,90,90,90,90,90,90,90,90,90",
+        "embeddings/preview-all|slow|10000|-10000,0,10000,20000,30000,40000|90,162,90,90,90,90",4]);
+    assert.equal(run("individualPredictions[0].powerSeries.map(p=>p.y).join()"),"0,7.5,15,22.5,30,40");
+    assert.equal(run("activeInlinePredictions.slice(1).map(p=>p.modelKey).join()"),"fast:fridge,fast:oven,slow:fridge");
+    assert.equal(run("activeInlinePredictions.slice(1).map(p=>p.modelName).join()"),"fridge [fast],oven,fridge [slow]");
+});
+
 test("joint results replace solo estimates even at identical timestamps and are reusable",async()=>{
     const cold = batchDashboard();
     await cold.run("openAllPredictionPreviews()");

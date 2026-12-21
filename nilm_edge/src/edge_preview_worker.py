@@ -93,6 +93,7 @@ def build_offline_preview_context(
     align_grid: str = "start",
     max_hold_factor: float = 5.0,
     max_hold_s: Optional[float] = DEFAULT_SENSOR_MAX_GAP_S,
+    step_ms: Optional[int] = None,
 ):
     parsed_points = parse_mains_points([{"x": float(ts) * 1000.0, "y": float(value)} for ts, value in (points or [])])
     if len(parsed_points) < 2:
@@ -115,7 +116,20 @@ def build_offline_preview_context(
     pred_idx = settings.pred_idx
     t_start = parsed_points[0][0]
     t_end = parsed_points[-1][0]
-    grid_t = build_uniform_grid(t_start, t_end, dt, align=align_grid)
+    if step_ms is not None:
+        # Dashboard samples are interval averages already on the native grid.
+        # Preserve missing slots instead of repeating a value through an outage.
+        if type(step_ms) is not int or step_ms <= 0 or abs(dt * 1000 - step_ms) > 1e-6:
+            raise ValueError("Dashboard and model sample periods differ. Refresh the dashboard.")
+        times = np.rint(np.asarray([p[0] for p in parsed_points]) * 1000).astype(np.int64)
+        offsets = times - times[0]
+        if offsets[-1] // step_ms > 8 * 86400 or np.any(offsets % step_ms):
+            raise ValueError("Invalid dashboard prediction grid")
+        # Integer arithmetic avoids rounding a fractional period down one slot.
+        grid_t = (times[0] + np.arange(offsets[-1] // step_ms + 1) * step_ms) / 1000.0
+        max_hold_s = dt * 0.5
+    else:
+        grid_t = build_uniform_grid(t_start, t_end, dt, align=align_grid)
     if grid_t.size < T:
         return {
             "sequence_length": int(T),
@@ -620,8 +634,13 @@ def main():
     # Offline previews use Home Assistant history, which records state changes.
     # Keep each state through the next history event; live inference keeps its
     # configured stale-sample cutoff in the long-running runtime path.
+    if len({entry["bundle_id"] for entry in model_entries}) != 1:
+        raise ValueError("Each offline preview worker requires a single model bundle.")
     max_hold_s = None if payload.get("preserve_history_holds") else clamp_sensor_max_gap_s(payload.get("sensor_max_gap_s"))
-    preview_context = build_offline_preview_context(points, inference_dir=model_entries[0]["inference_dir"], num_threads=2, align_grid="start", max_hold_s=max_hold_s)
+    preview_context = build_offline_preview_context(
+        points, inference_dir=model_entries[0]["inference_dir"], num_threads=2,
+        align_grid="start", max_hold_s=max_hold_s, step_ms=payload.get("step_ms"),
+    )
     preview_context["batch_size"] = int(payload.get("batch_size") or PREVIEW_BATCH_SIZE)
     if count_preview_points(preview_context) <= 0:
         result_payload = None

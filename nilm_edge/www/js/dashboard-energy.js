@@ -40,6 +40,38 @@ const DashboardEnergy = (() => {
         });
     }
 
+    // Each prediction covers [x, x + step). Integrate its overlap with each
+    // display interval. Carry incomplete bins across streamed responses.
+    function predictionProjector(grid, step) {
+        let bin = 0, last = -Infinity, wattMs = 0, covered = 0;
+        const end = grid.at(-1).x;
+        return points => {
+            const out = [];
+            for (const {x, y} of points) {
+                if (!Number.isFinite(x) || x <= last || x > end) continue;
+                if (last === -Infinity) {
+                    while (bin + 1 < grid.length && grid[bin + 1].x <= x) bin++;
+                }
+                last = x;
+                const until = x + step;
+                while (bin + 1 < grid.length && grid[bin].x < until) {
+                    const start = grid[bin].x, stop = grid[bin + 1].x;
+                    const duration = Math.max(0, Math.min(stop, until) - Math.max(start, x));
+                    if (duration && Number.isFinite(y)) {
+                        covered += duration;
+                        wattMs += y * duration;
+                    }
+                    if (until < stop) break;
+                    out.push({x:start, y:covered === stop - start ? wattMs / covered : null});
+                    bin++;
+                    wattMs = covered = 0;
+                }
+                if (x <= end && until > end) out.push({x:end, y});
+            }
+            return out;
+        };
+    }
+
     // Allocate whole tenths by largest remainder. Chart geometry still uses Wh.
     function percentages(energies, totalWh) {
         if (!(totalWh > 0) || !energies.length) return energies.map(() => 0);
@@ -222,6 +254,6 @@ const DashboardEnergy = (() => {
         return {energy, baseWh, baseSeries, limited, warnings};
     }
 
-    return {align, balance, compare, percentages, baseWindowMs, baseLoad, residual};
+    return {align, predictionProjector, balance, compare, percentages, baseWindowMs, baseLoad, residual};
 })();
 if (typeof module !== "undefined") module.exports = DashboardEnergy;
