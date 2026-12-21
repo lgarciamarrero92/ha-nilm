@@ -1,9 +1,11 @@
+import math
+
 import aiohttp
 from aiohttp import ClientError, web
 from datetime import datetime, timezone
 
 import app_state
-from ha_client import HistoryQuery, fetch_history_points, points_to_xy_json
+from ha_client import HistoryQuery, fetch_history_raw, fetch_history_points, points_to_xy_json
 
 
 async def get_sensors_handler(request):
@@ -159,6 +161,22 @@ async def get_history_handler(request):
             minimal_response=minimal_response,
             max_span_days=7,
         )
+        if request.query.get("dashboard") == "1":
+            # Preserve unavailable transitions and original sample times. The
+            # standard history endpoint expands held values for other clients.
+            raw = await fetch_history_raw(app_state.HA_REST_API_URL, app_state.TOKEN, query)
+            samples = []
+            for state in (raw[0] if raw and isinstance(raw[0], list) else []):
+                if not isinstance(state, dict):
+                    continue
+                timestamp = state.get("last_updated") or state.get("last_changed")
+                try:
+                    value = float(state.get("state"))
+                except (TypeError, ValueError):
+                    value = None
+                if timestamp:
+                    samples.append({"x": timestamp, "y": value if value is not None and math.isfinite(value) else None})
+            return web.json_response([samples])
         points = await fetch_history_points(app_state.HA_REST_API_URL, app_state.TOKEN, query)
         return web.json_response([points_to_xy_json(points, expand_held_values=True, end_dt=end_date_dt)])
     except ValueError as exc:

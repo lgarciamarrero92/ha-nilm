@@ -16,6 +16,7 @@ from energy_accumulator import EnergyAccumulator
 from power_units import normalize_power_to_watts
 from routes_config import register_config_routes
 from routes_ha import register_ha_routes
+from routes_subtraction import dashboard_residual
 from routes_models import register_model_routes
 from routes_training import register_training_routes
 from training_server_service import TrainingServerServiceManager
@@ -273,6 +274,7 @@ def build_web_app():
     register_config_routes(app, app_state.INGRESS_URL_BASE)
     register_model_routes(app, app_state.INGRESS_URL_BASE)
     register_ha_routes(app, app_state.INGRESS_URL_BASE)
+    app.router.add_post(app_state.INGRESS_URL_BASE + "dashboard/residual", dashboard_residual)
     register_training_routes(app, app_state.INGRESS_URL_BASE)
     return app
 

@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 
 import aiohttp
 
+from dashboard_sensors import restore_power_sensors
 from embedding_store import migrate_legacy_models, rename_bundle_models_dir
 from ha_client import HistoryQuery, fetch_history_points
 from model_registry import discover_model_bundles, get_latest_bundle_for_mode
@@ -37,6 +38,7 @@ current_config = {
     "main_sensor_unit": None,
     "mains": [],
     "appliance_mains": {},
+    "power_sensors": [],
     "training_server_url": None,
 }
 
@@ -370,6 +372,9 @@ def load_config():
             else None
         )
         normalize_mains_config()
+        current_config["power_sensors"] = restore_power_sensors(
+            current_config.get("power_sensors"), current_config["mains"]
+        )
         print(f"Configuration loaded from {CONFIG_FILE_PATH}")
     except json.JSONDecodeError as exc:
         print(f"Error decoding config.json: {exc}. Using current in-memory values.")
@@ -389,35 +394,43 @@ def save_config(
     update_mains=False,
     update_appliance_mains=False,
     update_training_server_url=False,
+    power_sensors=None,
 ):
+    config = dict(current_config)
     if update_main_sensor_id:
-        current_config["main_sensor_id"] = (str(main_sensor_id).strip() if main_sensor_id is not None else None) or None
+        config["main_sensor_id"] = (str(main_sensor_id).strip() if main_sensor_id is not None else None) or None
     if update_main_sensor_unit:
-        current_config["main_sensor_unit"] = (str(main_sensor_unit).strip() if main_sensor_unit is not None else None) or None
+        config["main_sensor_unit"] = (str(main_sensor_unit).strip() if main_sensor_unit is not None else None) or None
     if update_mains:
-        current_config["mains"] = mains if isinstance(mains, list) else []
+        config["mains"] = mains if isinstance(mains, list) else []
         if not update_main_sensor_id:
-            primary = current_config["mains"][0] if current_config["mains"] else {}
-            current_config["main_sensor_id"] = (str(primary.get("sensor_id")).strip() if primary.get("sensor_id") is not None else None) or None
+            primary = config["mains"][0] if config["mains"] else {}
+            config["main_sensor_id"] = (str(primary.get("sensor_id")).strip() if primary.get("sensor_id") is not None else None) or None
         if not update_main_sensor_unit:
-            primary = current_config["mains"][0] if current_config["mains"] else {}
-            current_config["main_sensor_unit"] = (str(primary.get("unit")).strip() if primary.get("unit") is not None else None) or None
+            primary = config["mains"][0] if config["mains"] else {}
+            config["main_sensor_unit"] = (str(primary.get("unit")).strip() if primary.get("unit") is not None else None) or None
     if update_appliance_mains:
-        current_config["appliance_mains"] = appliance_mains if isinstance(appliance_mains, dict) else {}
+        config["appliance_mains"] = appliance_mains if isinstance(appliance_mains, dict) else {}
     if update_training_server_url:
-        current_config["training_server_url"] = (
+        config["training_server_url"] = (
             normalize_training_server_url(str(training_server_url).strip())
             if training_server_url is not None and str(training_server_url).strip()
             else None
         )
-    normalize_mains_config()
-    try:
-        os.makedirs(os.path.dirname(CONFIG_FILE_PATH), exist_ok=True)
-        with open(CONFIG_FILE_PATH, "w", encoding="utf-8") as file_handle:
-            json.dump(current_config, file_handle, indent=2)
-        print(f"Configuration saved to {CONFIG_FILE_PATH}")
-    except Exception as exc:
-        print(f"Error saving configuration to {CONFIG_FILE_PATH}: {exc}")
+    normalize_mains_config(config)
+    if power_sensors is not None:
+        config["power_sensors"] = power_sensors
+    valid = {m["sensor_id"] for m in config["mains"]}
+    config["power_sensors"] = [
+        item for item in config.get("power_sensors", [])
+        if item["main_sensor_id"] in valid
+    ]
+    os.makedirs(os.path.dirname(CONFIG_FILE_PATH), exist_ok=True)
+    temporary = CONFIG_FILE_PATH + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as file_handle:
+        json.dump(config, file_handle, indent=2)
+    os.replace(temporary, CONFIG_FILE_PATH)
+    current_config.update(config)
 
 
 def reload_algorithm_config():

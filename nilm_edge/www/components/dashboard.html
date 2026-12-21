@@ -786,8 +786,7 @@
         color: var(--nilm-text, #0f172a);
         font-size: 0.86rem;
         font-weight: 800;
-        word-break: break-word;
-        padding-right: 30px;
+        overflow-wrap: anywhere;
     }
 
     .embedding-chip {
@@ -1043,11 +1042,13 @@
     }
 
     .embedding-actions {
-        position: absolute;
-        top: 8px;
-        right: 8px;
+        display: flex;
+        flex-shrink: 0;
+        align-self: flex-start;
+        gap: 6px;
     }
 
+    .embedding-edit-btn,
     .embedding-delete-btn {
         width: 24px;
         height: 24px;
@@ -1064,8 +1065,15 @@
         transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
     }
 
+    .embedding-edit-btn {
+        background: var(--nilm-info-surface, #eff6ff);
+        color: var(--nilm-info-text, #2563eb);
+        border-color: var(--nilm-border, #bfdbfe);
+    }
+
+    .embedding-edit-btn:hover,
     .embedding-delete-btn:hover {
-        background: #ffe4e6;
+        filter: brightness(0.94);
         transform: translateY(-1px);
         box-shadow: none;
     }
@@ -1304,7 +1312,7 @@
         }
 
         .models-panel {
-            height: calc(100vh - 72px);
+            height: auto;
             max-height: none;
             overflow-x: hidden;
             overflow-y: auto;
@@ -1407,9 +1415,9 @@
             width: 100%;
         }
 
-        .embedding-topline {
-            flex-direction: column;
-            align-items: flex-start;
+        .embedding-actions button {
+            width: 34px;
+            height: 34px;
         }
 
         .chart-loading-card {
@@ -1565,6 +1573,93 @@
             height: 64px !important;
         }
     }
+    .models-panel .models-header { align-items: center; }
+    #addApplianceButton { white-space: nowrap; padding-inline: 12px; }
+    .mains-group-header { grid-template-columns: minmax(0, 1fr); }
+    .mains-group-actions { justify-content: flex-end; }
+    .mains-group-actions [data-add-physical] { margin-right: auto; }
+    .prediction-overlay-chip { max-width: 100%; overflow-wrap: anywhere; }
+    .prediction-overlay-chip button { flex-shrink: 0; }
+    .prediction-share-name { white-space: normal; overflow-wrap: anywhere; }
+    @media (max-width: 380px) {
+        .models-panel .models-header { flex-wrap: wrap; }
+        .prediction-overlay-chip { flex-wrap: wrap; border-radius: 12px; }
+    }
+    .models-panel .models-stat-row { flex-wrap: wrap; gap: 8px; }
+    .models-panel .models-stat-row > div { flex: 1; }
+    .models-panel .models-stat-row button { justify-content: center; flex: 1 0 auto; }
+    .embedding-topline > div:first-child { min-width: 0; }
+    .embedding-stat-value, .mains-group-meta, #removeSensorMessage { overflow-wrap: anywhere; }
+    .appliance-kind {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        margin-top: 4px;
+        padding: 3px 8px;
+        font-size: .71rem;
+        line-height: 1.35;
+        font-weight: 750;
+        border-radius: 999px;
+        color: var(--source-color);
+        background: var(--source-bg);
+    }
+    .source-model { --source-color: #5340ad; --source-bg: #ece9ff; }
+    .source-sensor { --source-color: #06695d; --source-bg: #d7f5ef; }
+    [data-theme="dark"] .source-model { --source-color: #d2c8ff; --source-bg: #382f61; }
+    [data-theme="dark"] .source-sensor { --source-color: #81e6d6; --source-bg: #12443f; }
+    .source-icon { color: var(--source-color); }
+    .prediction-share-name .source-icon { margin-right: 6px; font-size: .84em; }
+    .embedding-entities[open] summary { margin-bottom: 6px; }
+    .embedding-entity-name { overflow-wrap: anywhere; }
+    .embedding-card [data-offline] { font-size: .75rem; color: var(--nilm-error-text, #b91c1c); }
+    .embedding-card [data-physical-action="plot"] {
+        width: 100%;
+        margin-top: 8px;
+        justify-content: center;
+        min-height: 36px;
+    }
+    #signalPredictionList .prediction-overlay-chip {
+        padding: 6px 11px;
+        min-height: 34px;
+        gap: 7px;
+        background: var(--nilm-surface, white);
+        cursor: pointer;
+        transition: background-color .15s, border-color .15s;
+    }
+    #signalPredictionList .prediction-overlay-chip[aria-pressed="false"] {
+        background: transparent;
+        border-style: dashed;
+    }
+    #signalPredictionList .prediction-overlay-chip[aria-pressed="false"] > :not(.visibility-icon) {
+        opacity: .52;
+    }
+    #signalPredictionList .visibility-icon { color: var(--nilm-secondary, #475569); margin-left: 2px; }
+    #signalPredictionList .prediction-overlay-chip:hover,
+    #signalPredictionList .prediction-overlay-chip:focus-visible {
+        background: var(--nilm-info-surface, #eff6ff);
+        border-color: var(--nilm-info-text, #2563eb);
+    }
+    @media (pointer: coarse) {
+        #signalPredictionList .prediction-overlay-chip { min-height: 44px; }
+        .embedding-card [data-physical-action="plot"] { min-height: 44px; }
+    }
+    @media (min-width: 961px) {
+        .models-panel { height: auto; max-height: max(840px, 85vh); align-self: start; }
+    }
+    dialog.config-modal-card { margin: auto; max-height: calc(100dvh - 32px); color: inherit; }
+    dialog.config-modal-card::backdrop { background: rgba(15, 23, 42, .38); }
+    #removeSensorConfirm { background: #dc2626; color: white; }
+    .models-panel button:disabled { opacity: .55; cursor: default; }
+    #balanceWarning {
+        position: absolute; top: 0; right: 0; width: 36px; height: 36px;
+        border-radius: 50%; color: #92400e; background: #fef3c7; cursor: pointer;
+    }
+    #balanceWarning:hover { background: #fde68a; }
+    #balanceDetails { white-space: pre-line; overflow-wrap: anywhere; margin-bottom: 12px; }
+    .subtract-option { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .subtract-option input { width: 16px; height: 16px; accent-color: #2563eb; }
+    #subtractHelp { margin: 4px 0 0 24px; font-size: .82rem; }
+    #physicalFeed { display: block; overflow-wrap: anywhere; }
 </style>
 
 <div class="nilm-dashboard">
@@ -1572,7 +1667,7 @@
         <div>
             <h1 class="text-3xl font-bold text-slate-900 mt-3">NILM Dashboard</h1>
             <p class="mt-2 text-slate-600 max-w-2xl">
-                Explore mains power, visualize appliance disaggregation, and review the trained models available in the system.
+                Explore your mains power and see how individual appliances contribute to your energy consumption using NILM models and physical power sensors.
             </p>
         </div>
     </div>
@@ -1638,6 +1733,9 @@
                 <div id="signalPredictionShareWrap" class="prediction-share-wrap hidden">
                     <div class="prediction-share-canvas-wrap">
                         <canvas id="signalPredictionShareChart"></canvas>
+                        <button type="button" id="balanceWarning" hidden title="Energy mismatch" aria-label="Energy mismatch" aria-haspopup="dialog">
+                            <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                        </button>
                         <div class="prediction-share-center">
                             <div class="prediction-share-center-label">Mains</div>
                             <div id="signalPredictionShareCenterValue" class="prediction-share-center-value">100%</div>
@@ -1661,20 +1759,22 @@
         <aside class="panel models-panel">
             <div class="models-header">
                 <div class="models-header-copy">
-                    <h2>Appliance Models</h2>
-                    <p id="applianceModelsSummary">Appliance models available for NILM disaggregation.</p>
+                    <h2>Appliances</h2>
+
                 </div>
-                <button id="addApplianceButton" class="action-btn action-primary" type="button"><i class="fas fa-plus" aria-hidden="true"></i> Add</button>
+                <button id="addApplianceButton" class="action-btn action-primary" type="button"><i class="fas fa-plus" aria-hidden="true"></i> Add model</button>
             </div>
 
             <div class="stats-grid models-stats-grid">
                 <div class="stat-card">
-                    <div class="stat-label">Models</div>
                     <div class="models-stat-row">
-                        <div id="embeddingsCountStat" class="stat-value">-</div>
+                        <div><div class="stat-label">Models</div><div id="embeddingsCountStat" class="stat-value">-</div></div>
+                        <div><div class="stat-label">Sensors</div><div id="sensorCountStat" class="stat-value">-</div></div>
+                    </div>
+                    <div class="models-stat-row mt-2">
                         <button id="previewAllEmbeddingsButton" class="embedding-preview-btn models-stat-button" type="button">
                             <i class="fas fa-layer-group" aria-hidden="true"></i>
-                            Disaggregate All
+                            Decompose Mains
                         </button>
                     </div>
                 </div>
@@ -1727,6 +1827,52 @@
         </div>
     </div>
 </div>
+
+<dialog id="removeSensorModal" class="config-modal-card" aria-labelledby="removeSensorTitle" aria-describedby="removeSensorMessage">
+    <form id="removeSensorForm">
+        <div class="config-modal-title" id="removeSensorTitle">Remove power sensor?</div>
+        <div class="config-modal-copy" id="removeSensorMessage"></div>
+        <div id="removeSensorError" class="mains-form-status" role="alert"></div>
+        <div class="config-modal-actions">
+            <button type="button" class="action-btn action-secondary" id="removeSensorCancel" autofocus>Cancel</button>
+            <button type="submit" class="action-btn" id="removeSensorConfirm">Remove sensor</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="balanceModal" class="config-modal-card" aria-labelledby="balanceTitle">
+    <div id="balanceTitle" class="config-modal-title">Energy mismatch</div>
+    <div class="config-modal-copy">
+        <div id="balanceDetails"></div>
+        Check for overlapping loads, a sensor on another feed, reporting delays, local generation or inaccurate estimates.
+        The chart limits shares to available power. Readings and estimates on the timeline are unchanged.
+    </div>
+    <form method="dialog" class="config-modal-actions"><button class="action-btn action-primary">Close</button></form>
+</dialog>
+
+<dialog id="physicalModal" class="config-modal-card" aria-labelledby="physicalTitle">
+    <form id="physicalForm">
+        <div id="physicalTitle" class="config-modal-title">Add power sensor</div>
+        <div class="config-modal-copy">
+            <label class="field-label" for="physicalFeed">Main power sensor</label>
+            <output id="physicalFeed" class="field-input"></output>
+            <label class="field-label mt-3" for="physicalEntity">Home Assistant power sensor</label>
+            <select id="physicalEntity" class="field-input" required></select>
+            <label class="field-label mt-3" for="physicalName">Display name</label>
+            <input id="physicalName" class="field-input" required maxlength="100" autocomplete="off">
+            <label class="subtract-option field-label mt-3">
+                <input type="checkbox" id="physicalSubtract" aria-describedby="subtractHelp">
+                Subtract before NILM prediction
+            </label>
+            <p id="subtractHelp">Subtract this sensor’s power from the mains before NILM inference. (This feature applies only to offline predictions in the dashboard.)</p>
+            <div id="physicalError" class="mains-form-status" role="alert"></div>
+        </div>
+        <div class="config-modal-actions">
+            <button type="button" id="physicalCancel" class="action-btn action-secondary">Cancel</button>
+            <button id="physicalSave" class="action-btn action-primary">Add sensor</button>
+        </div>
+    </form>
+</dialog>
 
 <div id="mainsConfigModal" class="config-modal-overlay">
     <div class="config-modal-card">
@@ -1822,7 +1968,6 @@
     let mainsEmptyHintAddButton;
     let historyRangeSelect;
     let addMainsButton;
-    let applianceModelsSummary;
     let mainsConfigModal;
     let mainsConfigModalTitle;
     let mainsConfigSensorSelect;
@@ -1888,6 +2033,7 @@
     let predictionIntervalsChart;
     let predictionOverlaySensors = [];
     let activeInlinePredictions = [];
+    let focusedAppliance = null;
     let currentEmbeddings = [];
     let currentMains = [];
     let currentApplianceMains = {};
@@ -1959,10 +2105,9 @@
     const DASHBOARD_POWER_UNITS = new Set(["W", "kW"]);
     const DASHBOARD_ENERGY_UNITS = new Set(["Wh", "kWh", "MWh", "GWh"]);
     const DASHBOARD_DISPLAY_SAMPLE_MS = 8000;
-    const DASHBOARD_NEAR_ZERO_W = 20;
-    function renderDashboardFeedback() {
+    function renderDashboardFeedback(visible) {
         if (!dashboardFeedback) return;
-        dashboardFeedback.hidden = !activeInlinePredictions.some((prediction) =>
+        dashboardFeedback.hidden = !visible.some((prediction) =>
             prediction.powerSeries?.length || prediction.stateSeries?.length
         );
     }
@@ -1989,12 +2134,12 @@
 
         const deviceClass = String(sensor.device_class || "").trim().toLowerCase();
         if (deviceClass === "energy") return false;
-        if (deviceClass === "power") return true;
         if (sensorUsesEnergyUnit(sensor)) return false;
         return sensorUsesPowerUnit(sensor);
     }
 
     function normalizeDashboardPowerValue(rawValue, sensorMeta = null) {
+        if (rawValue == null || String(rawValue).trim() === "") return null;
         let powerValue = Number(rawValue);
         if (!Number.isFinite(powerValue)) return null;
 
@@ -2007,7 +2152,6 @@
 
     function clampDashboardDisplayPower(powerValue) {
         if (!Number.isFinite(powerValue)) return null;
-        if (powerValue <= DASHBOARD_NEAR_ZERO_W) return 0;
         return Math.max(0, powerValue);
     }
 
@@ -2023,35 +2167,13 @@
             .sort((a, b) => a.x - b.x);
     }
 
-    function buildDashboardDisplaySeries(rawSeries, startMs, endMs) {
-        const raw = (Array.isArray(rawSeries) ? rawSeries : [])
-            .map((point) => ({ x: Number(point?.x), y: clampDashboardDisplayPower(Number(point?.y)) }))
-            .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
-            .sort((a, b) => a.x - b.x);
-        if (!raw.length) return [];
-
-        const safeStart = Number.isFinite(startMs) ? startMs : raw[0].x;
-        const safeEnd = Number.isFinite(endMs) ? endMs : raw[raw.length - 1].x;
-        if (!(safeEnd > safeStart)) return raw;
-
-        const out = [];
-        let idx = -1;
-        for (let t = safeStart; t <= safeEnd; t += DASHBOARD_DISPLAY_SAMPLE_MS) {
-            while (idx + 1 < raw.length && raw[idx + 1].x <= t) {
-                idx += 1;
-            }
-            const y = idx >= 0 ? raw[idx].y : 0;
-            out.push({ x: t, y });
-        }
-
-        if (out.length) {
-            const lastValue = idx >= 0 ? raw[Math.max(0, idx)].y : raw[raw.length - 1].y;
-            if (out[out.length - 1].x !== safeEnd) {
-                out.push({ x: safeEnd, y: clampDashboardDisplayPower(lastValue) ?? 0 });
-            }
-        }
-
-        return out;
+    async function dashboardHistory(entityId, grid, fallbackUnit, bounds = signalBounds) {
+        const response = await fetch(buildHistoryUrlForSensor(entityId, bounds) + "&dashboard=1",
+            {signal: AbortSignal.timeout(60000)});
+        if (!response.ok) throw new Error("Missing history for " + entityId);
+        const [raw] = await response.json();
+        const unit = allSensorsById.get(entityId)?.unit_of_measurement || fallbackUnit;
+        return DashboardEnergy.align(raw || [], grid, unit, maxGapMs);
     }
 
     function escapeDashboardTrainingHtml(value) {
@@ -2363,7 +2485,7 @@
         pendingDeleteMainsSensorId = sensorId;
         const assignedCount = currentEmbeddings.filter((embedding) => modelAssignedMainsId(embedding) === sensorId).length;
         if (deleteMainsModalMessage) {
-            deleteMainsModalMessage.textContent = `Delete mains power sensor "${mainsLabel(mains)}"? ${assignedCount} trained ${assignedCount === 1 ? "model is" : "models are"} assigned to it and will be marked unassigned. Trained model files will not be deleted.`;
+            deleteMainsModalMessage.textContent = `Delete mains power sensor "${mainsLabel(mains)}"? ${assignedCount} trained ${assignedCount === 1 ? "model is" : "models are"} assigned to it and will be marked unassigned. ${physicalSensors.filter(s => s.main_sensor_id === sensorId).length} physical sensors will be unlinked. Trained model files will not be deleted.`;
         }
         if (deleteMainsModal) deleteMainsModal.classList.add("active");
     }
@@ -2465,12 +2587,22 @@
 
     function syncDisaggregationButtons() {
         const visibleCount = currentEmbeddings.filter((embedding) => embedding?.source === "trained" && modelBelongsToSelectedView(embedding) && modelAssignedMainsId(embedding)).length;
+        if (disposed || !mainSensorSelect) return;
+        const busy = isDisaggregationRunning || signalLoading;
+        const ready = !busy && fullSignalSeries.length > 0;
+        const count = visibleSensors().length;
+        if (mainSensorSelect) mainSensorSelect.disabled = busy || !currentMains.length;
+        if (historyRangeSelect) historyRangeSelect.disabled = busy;
+        if (addMainsButton) addMainsButton.disabled = busy;
         if (previewAllEmbeddingsButton) {
-            previewAllEmbeddingsButton.disabled = isDisaggregationRunning || visibleCount === 0;
+            previewAllEmbeddingsButton.disabled = !ready || !(visibleCount + count);
         }
         if (embeddingsList) {
-            embeddingsList.querySelectorAll("[data-embedding-preview]").forEach((button) => {
-                button.disabled = isDisaggregationRunning || button.getAttribute("data-embedding-assigned") !== "true";
+            embeddingsList.querySelectorAll("[data-physical-action], [data-add-physical], [data-mains-edit], [data-mains-delete], [data-embedding-delete], select").forEach(button => {
+                button.disabled = busy;
+            });
+            embeddingsList.querySelectorAll('[data-physical-action="plot"], [data-embedding-preview]').forEach(button => {
+                button.disabled = !ready || button.dataset.embeddingAssigned === "false";
             });
         }
     }
@@ -2508,6 +2640,7 @@
         while (true) {
             const response = await fetch(`preview-jobs/${encodeURIComponent(jobId)}`);
             const payload = await response.json().catch(() => ({}));
+            if (disposed) throw new Error("Dashboard closed.");
             if (!response.ok) {
                 throw new Error(payload.message || `Failed to load preview progress: HTTP ${response.status}`);
             }
@@ -2696,12 +2829,26 @@
         signalPredictionShareChart.update("none");
     }
 
-    function renderInlinePredictionShareChart() {
+    function renderBalanceWarning(warnings) {
+        const warning = document.getElementById("balanceWarning");
+        warning.hidden = !warnings.length;
+        warning.onclick = () => {
+            document.getElementById("balanceDetails").textContent = warnings.map(w => {
+                const feed = currentMains.find(m => m.sensor_id === w.id);
+                const source = w.sensorIssue ? "Power sensors" : "Visible loads";
+                const ratio = w.mainsWh > 0 ? ` (${formatPercent(100 * w.wh / w.mainsWh)} of mains energy)` : "";
+                return `${feed ? mainsLabel(feed) : w.id}\n${source} exceeded mains by ${formatEnergy(w.wh)}${ratio} over ${Math.round(w.hours * 60)} min.`;
+            }).join("\n\n");
+            document.getElementById("balanceModal").showModal();
+        };
+    }
+
+    function renderInlinePredictionShareChart(visible) {
         if (!signalPredictionShareWrap || !signalPredictionShareList || !signalPredictionShareCenterValue || !signalPredictionShareChartCanvas) {
             return;
         }
 
-        if (!activeInlinePredictions.length || !fullSignalSeries.length) {
+        if (!legendSeries().length || !fullSignalSeries.length) {
             signalPredictionShareWrap.classList.add("hidden");
             signalPredictionShareList.innerHTML = "";
             signalPredictionShareCenterValue.textContent = "0%";
@@ -2714,60 +2861,57 @@
         }
 
         const mainsEnergyWh = computeSeriesEnergyWh(fullSignalSeries);
-        const baseloadByMains = new Map();
-        activeInlinePredictions.forEach((prediction) => {
-            if (!Array.isArray(prediction.baseloadSeries) || !prediction.baseloadSeries.length) return;
-            const mainsId = prediction.mainSensorId || prediction.mainsSensorId || modelAssignedMainsIdByKey(prediction.modelKey) || prediction.modelKey;
-            if (!baseloadByMains.has(mainsId)) {
-                baseloadByMains.set(mainsId, prediction.baseloadSeries);
-            }
-        });
-        const baseloadEnergyWh = Array.from(baseloadByMains.values())
-            .reduce((sum, series) => sum + computeSeriesEnergyWh(series), 0);
-        const applianceItems = activeInlinePredictions.map((prediction) => {
-            const energyWh = computeSeriesEnergyWh(prediction.powerSeries);
-            const sharePct = mainsEnergyWh > 1e-9 ? (energyWh / mainsEnergyWh) * 100 : 0;
+        const includeBase = visible.includes(baseOverlay);
+        // A training plug may have moved. Its historical ID is not a live appliance link.
+        const predictions = visible.filter(p => p !== baseOverlay);
+        const {energy, baseWh: baseloadEnergyWh, baseSeries, warnings} = DashboardEnergy.balance(
+            feedSignals, predictions, maxGapMs, includeBase, focusedAppliance === null ? baseByFeed : null
+        );
+        baseOverlay.powerSeries = baseSeries;
+        renderBalanceWarning(warnings);
+        const applianceItems = predictions.map((prediction) => {
+            const energyWh = energy.get(prediction.modelKey) || 0;
             return {
                 modelKey: prediction.modelKey,
-                modelName: prediction.modelName,
+                modelName: seriesLabel(prediction),
+                shortName: prediction.modelName,
+                measured: Boolean(prediction.measured),
                 energyWh,
-                sharePct,
                 color: prediction.color,
                 pastelColor: pastelColorFromHex(prediction.color),
             };
         });
 
-        const baseloadSharePct = mainsEnergyWh > 1e-9 ? (baseloadEnergyWh / mainsEnergyWh) * 100 : 0;
-        const applianceSharePct = applianceItems.reduce((sum, item) => sum + item.sharePct, 0);
-        const otherSharePct = Math.max(0, 100 - baseloadSharePct - applianceSharePct);
-        signalPredictionShareCenterValue.textContent = "100%";
+        signalPredictionShareCenterValue.textContent = mainsEnergyWh ? "100%" : "0%";
         signalPredictionShareWrap.classList.remove("hidden");
 
         const items = [
-            {
-                modelKey: "__baseload__",
-                modelName: "Base Load",
-                energyWh: baseloadEnergyWh,
-                sharePct: baseloadSharePct,
-                color: "#94a3b8",
-                pastelColor: "rgba(191, 219, 254, 0.95)",
-            },
             ...applianceItems,
             {
                 modelKey: "__other__",
                 modelName: "Other",
                 energyWh: Math.max(0, mainsEnergyWh - baseloadEnergyWh - applianceItems.reduce((sum, item) => sum + item.energyWh, 0)),
-                sharePct: otherSharePct,
                 color: "#f59e0b",
                 pastelColor: "rgba(254, 240, 138, 0.95)",
-            }
-        ].filter((item) => item.sharePct > 0.05 || item.modelKey === "__other__");
+            },
+        ].filter(item => item.energyWh > 0 || item.modelKey === "__other__" || focusedAppliance !== null);
+        if (includeBase) {
+            items.push({
+                modelKey: baseOverlay.modelKey,
+                modelName: baseOverlay.modelName,
+                energyWh: baseloadEnergyWh,
+                color: baseOverlay.color,
+                pastelColor: pastelColorFromHex(baseOverlay.color),
+            });
+        }
+        const shares = DashboardEnergy.percentages(items.map(item => item.energyWh), mainsEnergyWh);
+        items.forEach((item, index) => { item.sharePct = shares[index]; });
         currentPredictionShareItems = items;
 
         signalPredictionShareList.innerHTML = items.map((item) => `
-            <div class="prediction-share-item" data-share-item="${item.modelKey}">
+            <div class="prediction-share-item" data-share-item="${escapeDashboardTrainingHtml(item.modelKey)}">
                 <span class="prediction-share-dot" style="background:${item.pastelColor};"></span>
-                <span class="prediction-share-name">${item.modelName}</span>
+                <span class="prediction-share-name">${item.shortName ? sourceIcon(item.measured) : ""}${escapeDashboardTrainingHtml(item.shortName || item.modelName)}</span>
                 <span class="prediction-share-value">${item.sharePct.toFixed(1)}%</span>
                 ${item.modelKey === "__baseload__" ? `<button class="prediction-share-help-btn" type="button" aria-label="What does Base Load mean?" data-share-help="baseload">?</button>` : `<span></span>`}
             </div>
@@ -2776,7 +2920,7 @@
         const chartData = {
             labels: items.map((item) => item.modelName),
             datasets: [{
-                data: items.map((item) => Math.max(item.sharePct, 0)),
+                data: items.map(item => item.energyWh),
                 backgroundColor: items.map((item) => item.pastelColor),
                 borderColor: "rgba(255, 255, 255, 0.92)",
                 borderWidth: 2,
@@ -2835,16 +2979,75 @@
         });
     }
 
+    // Cards select the legend's scope. Its visibility controls only affect the charts.
+    async function toggleSeries(key) {
+        const result = legendSeries().find(p => p.modelKey === key);
+        if (!result) return;
+        if (result === residualOverlay && result.hidden && !result.powerSeries.length) {
+            if (residualPending || isDisaggregationRunning) return;
+            const token = residualPending = {};
+            renderInlinePredictionUi();
+            try {
+                const meters = subtractionMeters(legendSeries());
+                const feeds = await Promise.all(Array.from(feedSignals.keys(), id => residualForFeed(id, meters)));
+                if (disposed || token !== residualPending) return;
+                result.powerSeries = fullSignalSeries.map(({x}, i) => {
+                    let y = null;
+                    for (const feed of feeds) {
+                        const watts = feed.signed_w[i];
+                        if (Number.isFinite(watts)) y = (y ?? 0) + watts;
+                    }
+                    return {x, y};
+                });
+            } catch (error) {
+                if (!disposed && token === residualPending) showMessage(error.message, "error");
+                return;
+            } finally {
+                if (token === residualPending) {
+                    residualPending = null;
+                    if (!disposed) renderInlinePredictionUi();
+                }
+            }
+        }
+        result.hidden = !result.hidden;
+        renderInlinePredictionUi();
+        renderSignalChart(fullSignalSeries);
+    }
+
+    function focusSeries(key) {
+        residualPending = null;
+        focusedAppliance = key;
+        if (key === null) baseOverlay.hidden = false;
+        residualOverlay.powerSeries = [];
+        for (const p of legendSeries()) p.hidden = p === residualOverlay;
+    }
+
+    function activateAppliance(key, sensor = null) {
+        if (isDisaggregationRunning || signalLoading) return;
+        if (!activeInlinePredictions.some(p => p.modelKey === key)) {
+            if (sensor) return showReadings(sensor);
+            const model = currentEmbeddings.find(e => e.model_key === key);
+            return openPredictionPreview(key, model?.name || key);
+        }
+        focusSeries(key);
+        renderInlinePredictionUi();
+        renderSignalChart(fullSignalSeries);
+        focusSignalChartOnMobile();
+    }
+
     function renderInlinePredictionUi() {
-        renderDashboardFeedback();
+        const visible = plotted().filter(p => p !== residualOverlay);
+        syncDisaggregationButtons();
+        renderDashboardFeedback(visible.filter(p => p !== baseOverlay));
         if (!signalPredictionPanel || !signalPredictionMeta || !signalPredictionList) return;
 
-        if (!activeInlinePredictions.length) {
+        const legend = legendSeries();
+        if (!legend.length) {
             signalPredictionPanel.classList.add("hidden");
             signalPredictionMeta.textContent = "";
             signalPredictionMeta.style.display = "none";
             signalPredictionList.innerHTML = "";
-            renderInlinePredictionShareChart();
+            renderInlinePredictionShareChart(visible);
             return;
         }
 
@@ -2852,20 +3055,24 @@
         signalPredictionMeta.textContent = "";
         signalPredictionMeta.style.display = "none";
 
-        signalPredictionList.innerHTML = activeInlinePredictions.map((prediction) => `
-            <div class="prediction-overlay-chip">
+        signalPredictionList.innerHTML = legend.map(prediction => `
+            <button type="button" class="prediction-overlay-chip"
+                ${prediction === residualOverlay && residualPending ? 'disabled aria-busy="true"' : ''}
+                data-toggle-series="${escapeDashboardTrainingHtml(prediction.modelKey)}"
+                aria-pressed="${!prediction.hidden}" aria-label="${escapeDashboardTrainingHtml(seriesLabel(prediction))}"
+                title="${prediction.hidden ? "Show" : "Hide"} ${escapeDashboardTrainingHtml(seriesLabel(prediction))}">
                 <span class="prediction-overlay-dot" style="background:${prediction.color};"></span>
-                <span>${prediction.modelName}</span>
-                <button class="prediction-overlay-remove" type="button" aria-label="Remove prediction" data-inline-prediction-remove="${prediction.modelKey}">
-                    <i class="fas fa-times" aria-hidden="true"></i>
-                </button>
-            </div>
+                ${prediction === residualOverlay ? '<i class="fas fa-minus" aria-hidden="true"></i>' : prediction === baseOverlay ? '<i class="fas fa-grip-lines" aria-hidden="true"></i>' : sourceIcon(prediction.measured)}
+                <span>${escapeDashboardTrainingHtml(prediction.modelName)}</span>
+                <i class="visibility-icon fas fa-${prediction.hidden ? "eye-slash" : "eye"}" aria-hidden="true"></i>
+            </button>
         `).join("");
 
-        renderInlinePredictionShareChart();
+        renderInlinePredictionShareChart(visible);
     }
 
     function clearInlinePrediction(modelKey = null) {
+        if (!modelKey || focusedAppliance === modelKey) focusedAppliance = null;
         activeInlinePredictions = modelKey
             ? activeInlinePredictions.filter((prediction) => prediction.modelKey !== modelKey)
             : [];
@@ -2927,37 +3134,6 @@
         }
 
         return out;
-    }
-
-    function getInterpolatedSeriesValueAtTimestamp(series, timestamp) {
-        if (!Array.isArray(series) || series.length === 0 || !Number.isFinite(timestamp)) return null;
-
-        const points = series
-            .map((point) => ({ x: Number(point?.x), y: Number(point?.y) }))
-            .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
-            .sort((a, b) => a.x - b.x);
-
-        if (!points.length) return null;
-        if (timestamp <= points[0].x) return points[0].y;
-        if (timestamp >= points[points.length - 1].x) return points[points.length - 1].y;
-
-        let lo = 0;
-        let hi = points.length - 1;
-        while (lo <= hi) {
-            const mid = (lo + hi) >> 1;
-            const point = points[mid];
-            if (point.x === timestamp) return point.y;
-            if (point.x < timestamp) lo = mid + 1;
-            else hi = mid - 1;
-        }
-
-        const left = points[Math.max(0, hi)];
-        const right = points[Math.min(points.length - 1, lo)];
-        if (!left || !right) return left?.y ?? right?.y ?? null;
-        if (right.x <= left.x) return left.y;
-
-        const ratio = (timestamp - left.x) / (right.x - left.x);
-        return left.y + ((right.y - left.y) * ratio);
     }
 
     const cursorGuideLinePlugin = {
@@ -3338,7 +3514,7 @@
     async function openPredictionPreview(modelKey, modelName) {
         if (isDisaggregationRunning) return;
         setDisaggregationRunning(true);
-        const { startUtc, endUtc } = getSelectedRangeBounds();
+        const { startUtc, endUtc } = signalBounds;
         currentPreviewModelName = modelName;
         currentPreviewStartUtc = startUtc;
         currentPreviewEndUtc = endUtc;
@@ -3351,80 +3527,25 @@
             if (!modelMainsId) {
                 throw new Error("This appliance model is not assigned to a mains power sensor.");
             }
-            const mainsPoints = selectedMainsValue() === modelMainsId
-                ? fullSignalSeries
-                : await fetchSeriesForSensor(modelMainsId, { startUtc, endUtc });
-            const previewUrl = `embeddings/${encodeURIComponent(modelKey)}/preview`;
-            const response = await fetch(previewUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    start: startUtc.toISOString(),
-                    end: endUtc.toISOString(),
-                    main_sensor_id: modelMainsId,
-                    mains_points: mainsPoints,
-                }),
-            });
-            if (!response.ok) {
-                const errorPayload = await response.json().catch(() => ({}));
-                throw new Error(errorPayload.message || `Failed to load prediction preview: HTTP ${response.status}`);
+            const required = physicalSensors.filter(s => s.subtract && s.main_sensor_id === modelMainsId &&
+                !activeInlinePredictions.some(p => p.modelKey === sensorKey(s.sensor_id)));
+            const unavailable = await loadReadings(required);
+            if (disposed) return;
+            const previous = focusedAppliance;
+            focusSeries(modelKey);
+            try {
+                await previewFeed(modelMainsId, embedding);
+            } catch (error) {
+                focusedAppliance = previous;
+                throw error;
+            } finally {
+                if (!disposed) {
+                    renderInlinePredictionUi();
+                    renderSignalChart(fullSignalSeries);
+                }
             }
-
-            const startPayload = await response.json().catch(() => ({}));
-            if (!startPayload.job_id) {
-                throw new Error("Prediction preview job did not start correctly.");
-            }
-
-            activeInlinePredictions = activeInlinePredictions.filter((prediction) => prediction.modelKey !== modelKey);
-            scheduleStreamedPredictionRender(true);
-
-            const payload = await waitForPredictionPreviewJob(startPayload.job_id, {
-                onChunk(chunkPayload) {
-                    const chunkPredictions = Array.isArray(chunkPayload?.predictions) ? chunkPayload.predictions : [];
-                    mergePredictionChunk({
-                        ...chunkPayload,
-                        predictions: chunkPredictions.map((prediction) => ({
-                            ...prediction,
-                            main_sensor_id: prediction.main_sensor_id || prediction.mains_sensor_id || modelMainsId,
-                            mains_sensor_id: prediction.mains_sensor_id || prediction.main_sensor_id || modelMainsId,
-                        })),
-                    });
-                },
-            });
-            const powerSeries = Array.isArray(payload.power_series) ? payload.power_series : [];
-            const baseloadSeries = Array.isArray(payload.baseload_series) ? payload.baseload_series : [];
-            const stateSeries = Array.isArray(payload.state_series) ? payload.state_series : [];
-            const stateSummary = payload.state_summary && typeof payload.state_summary === "object"
-                ? payload.state_summary
-                : null;
-
-            if (!powerSeries.length && !stateSeries.length) {
-                showMessage("No prediction history is available for the selected range yet.", "error");
-                return;
-            }
-
-            const energyWh = computeSeriesEnergyWh(powerSeries);
-            const mainsEnergyWh = computeSeriesEnergyWh(fullSignalSeries);
-            const mainsSharePct = mainsEnergyWh > 1e-9 ? (energyWh / mainsEnergyWh) * 100 : NaN;
-            currentPreviewBasePowerSeries = powerSeries;
-            currentPreviewStateSeries = stateSeries;
-            const inlinePrediction = {
-                modelKey,
-                modelName,
-                mainSensorId: modelMainsId,
-                mainsSensorId: modelMainsId,
-                powerSeries,
-                baseloadSeries,
-                stateSeries,
-                color: colorForInlinePrediction(modelKey, activeInlinePredictions.length),
-            };
-            upsertInlinePrediction(inlinePrediction);
-            renderInlinePredictionUi();
-            renderSignalChart(fullSignalSeries);
-            if (stateSummary) {
-                console.log("Prediction preview state summary", modelKey, stateSummary);
-            }
-            showMessage(`${modelName} prediction added to the mains chart. Energy: ${formatEnergy(energyWh)}. Share of mains: ${formatPercent(mainsSharePct)}.`, "success");
+            if (unavailable.length) showMessage("No readings to subtract for " + unavailable.join(", "), "error");
+            else showMessage(`${modelName} estimate added to the mains chart.`, "success");
         } catch (error) {
             console.error("Prediction preview failed:", error);
             showMessage(error.message || "Failed to load prediction preview.", "error");
@@ -3474,7 +3595,7 @@
             return targetSeries;
         }
         nextSeries.forEach((point) => {
-            targetSeries.push(point);
+            if (!targetSeries.length || point.x > targetSeries[targetSeries.length - 1].x) targetSeries.push(point);
         });
         return targetSeries;
     }
@@ -3491,7 +3612,6 @@
             const modelKey = prediction?.model_key;
             if (!modelKey) return;
             const powerSeries = Array.isArray(prediction.power_series) ? prediction.power_series : [];
-            const baseloadSeries = Array.isArray(prediction.baseload_series) ? prediction.baseload_series : [];
             const stateSeries = Array.isArray(prediction.state_series) ? prediction.state_series : [];
             const mainSensorId = prediction.main_sensor_id || prediction.mains_sensor_id || modelAssignedMainsIdByKey(modelKey);
             if (!powerSeries.length && !stateSeries.length) return;
@@ -3501,7 +3621,6 @@
                 existing.mainSensorId = existing.mainSensorId || mainSensorId || null;
                 existing.mainsSensorId = existing.mainsSensorId || mainSensorId || null;
                 appendSeriesPoints(existing.powerSeries, powerSeries);
-                appendSeriesPoints(existing.baseloadSeries, baseloadSeries);
                 appendSeriesPoints(existing.stateSeries, stateSeries);
             } else {
                 addedModel = true;
@@ -3511,7 +3630,6 @@
                     mainSensorId: mainSensorId || null,
                     mainsSensorId: mainSensorId || null,
                     powerSeries: powerSeries.slice(),
-                    baseloadSeries: baseloadSeries.slice(),
                     stateSeries: stateSeries.slice(),
                     color: colorForInlinePrediction(modelKey, activeInlinePredictions.length),
                 });
@@ -3525,92 +3643,113 @@
         return changed;
     }
 
-    async function openAllPredictionPreviews() {
-        if (isDisaggregationRunning) return;
-        setDisaggregationRunning(true);
-        const { startUtc, endUtc } = getSelectedRangeBounds();
-        focusSignalChartOnMobile();
-        showChartLoading("Preparing predictions...");
+    async function inferenceInput(feedId) {
+        if (!feedSignals.get(feedId)?.length) throw new Error("Missing mains history for " + feedId);
+        const grid = feedSignals.get(feedId);
+        const meters = subtractionMeters(feedMeters(feedId));
+        if (!meters.length) return grid.filter(p => Number.isFinite(p.y));
+        const result = await residualForFeed(feedId, meters);
+        if (disposed || grid !== feedSignals.get(feedId)) throw new Error("Dashboard history changed.");
+        return grid.map(({x}, i) => ({x, y: result.inference_w[i]})).filter(p => Number.isFinite(p.y));
+    }
 
+    async function previewFeed(feedId, model = null) {
+        const {startUtc, endUtc} = signalBounds;
+        const endpoint = model ? `embeddings/${encodeURIComponent(model.model_key)}/preview` : "embeddings/preview-all";
+        const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                start: startUtc.toISOString(), end: endUtc.toISOString(),
+                main_sensor_id: feedId, mains_points: await inferenceInput(feedId),
+            }),
+        });
+        const job = await response.json();
+        if (!response.ok || !job.job_id) throw new Error(job.message || "Could not start preview.");
+        const merge = payload => mergePredictionChunk({
+            predictions: (payload.predictions || []).map(p => ({...p, main_sensor_id: feedId})),
+        });
+        const previous = activeInlinePredictions.slice();
         try {
-            activeInlinePredictions = [];
+            const result = await waitForPredictionPreviewJob(job.job_id, {onChunk: merge});
+            if (model) {
+                merge({predictions: [{...result, model_key: model.model_key, model_name: model.name}]});
+            } else {
+                merge(result);
+            }
+            if (activeInlinePredictions.length === previous.length) throw new Error("No estimates available.");
+        } catch (error) {
+            // Partial chunks from a failed job must never be treated as cached estimates.
+            activeInlinePredictions = previous;
+            throw error;
+        }
+    }
+
+    function feedMeters(id) {
+        return activeInlinePredictions.filter(p => p.measured && p.mainSensorId === id);
+    }
+
+    async function prepareDashboardBase(mains) {
+        const id = mains.sensor_id;
+        const grid = feedSignals.get(id);
+        if (!grid?.length || baseByFeed.has(id)) return;
+        const meters = feedMeters(id);
+        const endUtc = signalBounds.startUtc;
+        const startUtc = new Date(endUtc.getTime() - DashboardEnergy.baseWindowMs);
+        const timeline = [];
+        for (let x = startUtc.getTime(); x < endUtc.getTime(); x += DASHBOARD_DISPLAY_SAMPLE_MS) {
+            timeline.push({x});
+        }
+        timeline.push({x: endUtc.getTime()});
+        // Fetch separately so a seven-day view stays within HA's request limit.
+        let history = [];
+        try {
+            const sources = [mains, ...meters.map(p => physicalSensors.find(s => s.sensor_id === p.entity))];
+            const [priorMains, ...priorMeters] = await Promise.all(sources.map(source =>
+                dashboardHistory(source.sensor_id, timeline, source.unit || "W", {startUtc, endUtc})));
+            history = DashboardEnergy.residual(priorMains, priorMeters).slice(0, -1);
+        } catch (error) {
+            console.warn("Base load will use available in-range history", id, error);
+        }
+        if (!disposed) baseByFeed.set(id, DashboardEnergy.baseLoad(grid, meters.map(p => p.powerSeries), history));
+    }
+
+    async function openAllPredictionPreviews() {
+        if (isDisaggregationRunning || signalLoading) return;
+        setDisaggregationRunning(true);
+        focusSignalChartOnMobile();
+        showChartLoading("Decomposing mains...");
+        try {
+            // A change of range or mains clears this cache in fetchAndRenderSignal.
+            const cached = new Set(activeInlinePredictions.map(p => p.modelKey));
+            focusSeries(null);
+            const failures = [];
+            for (const mains of currentMains) {
+                const id = mains.sensor_id;
+                if (selectedMainsValue() !== "__all__" && selectedMainsValue() !== id) continue;
+                if (disposed) return;
+                const linked = visibleSensors().filter(s => s.main_sensor_id === id && !cached.has(sensorKey(s.sensor_id)));
+                failures.push(...await loadReadings(linked));
+                await prepareDashboardBase(mains);
+                if (disposed) return;
+                const models = currentEmbeddings.filter(e => modelAssignedMainsId(e) === id);
+                const missing = models.filter(e => !activeInlinePredictions.some(p => p.modelKey === e.model_key));
+                if (!missing.length) continue;
+                // Batch a fresh feed. For a partially calculated feed request only missing models.
+                const jobs = missing.length === models.length ? [null] : missing;
+                for (const model of jobs) {
+                    try {
+                        await previewFeed(id, model);
+                    } catch (error) {
+                        failures.push((model?.name || mainsLabel(mains)) + " (" + error.message + ")");
+                    }
+                }
+            }
+            if (disposed) return;
             renderInlinePredictionUi();
             renderSignalChart(fullSignalSeries);
-
-            let streamedPredictionChunks = 0;
-            const selected = selectedMainsValue();
-            const groups = selected === "__all__"
-                ? currentMains
-                : currentMains.filter((mains) => mains.sensor_id === selected);
-
-            for (const mains of groups) {
-                const groupModels = currentEmbeddings.filter((embedding) => modelBelongsToSelectedView(embedding) && modelAssignedMainsId(embedding) === mains.sensor_id);
-                if (!groupModels.length) continue;
-                const mainsPoints = selected === mains.sensor_id
-                    ? fullSignalSeries
-                    : await fetchSeriesForSensor(mains.sensor_id, { startUtc, endUtc });
-                const response = await fetch("embeddings/preview-all", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        start: startUtc.toISOString(),
-                        end: endUtc.toISOString(),
-                        main_sensor_id: mains.sensor_id,
-                        mains_points: mainsPoints,
-                    }),
-                });
-                if (!response.ok) {
-                    const errorPayload = await response.json().catch(() => ({}));
-                    throw new Error(errorPayload.message || `Failed to load predictions: HTTP ${response.status}`);
-                }
-
-                const startPayload = await response.json().catch(() => ({}));
-                if (!startPayload.job_id) {
-                    throw new Error("Prediction preview job did not start correctly.");
-                }
-
-                const payload = await waitForPredictionPreviewJob(startPayload.job_id, {
-                    onChunk(chunkPayload) {
-                        const chunkPredictions = Array.isArray(chunkPayload?.predictions) ? chunkPayload.predictions : [];
-                        const merged = mergePredictionChunk({
-                            ...chunkPayload,
-                            predictions: chunkPredictions.map((prediction) => ({
-                                ...prediction,
-                                main_sensor_id: prediction.main_sensor_id || prediction.mains_sensor_id || mains.sensor_id,
-                                mains_sensor_id: prediction.mains_sensor_id || prediction.main_sensor_id || mains.sensor_id,
-                            })),
-                        });
-                        streamedPredictionChunks += merged;
-                    },
-                });
-                const predictions = Array.isArray(payload.predictions) ? payload.predictions : [];
-                if (predictions.length) {
-                    mergePredictionChunk({
-                        predictions: predictions.map((prediction) => ({
-                            ...prediction,
-                            main_sensor_id: prediction.main_sensor_id || prediction.mains_sensor_id || mains.sensor_id,
-                            mains_sensor_id: prediction.mains_sensor_id || prediction.main_sensor_id || mains.sensor_id,
-                        })),
-                    });
-                }
-            }
-
-            if (!activeInlinePredictions.length) {
-                showMessage("No prediction history is available for the selected range yet.", "error");
-                return;
-            }
-            const previewedMainsCount = new Set(
-                activeInlinePredictions.map((prediction) => prediction.mainSensorId || prediction.mainsSensorId).filter(Boolean)
-            ).size;
-            showMessage(
-                streamedPredictionChunks > 0
-                    ? `${activeInlinePredictions.length} appliance prediction(s) were streamed from ${previewedMainsCount} mains feed(s).`
-                    : `${activeInlinePredictions.length} appliance prediction(s) were added from ${previewedMainsCount} mains feed(s).`,
-                "success"
-            );
-        } catch (error) {
-            console.error("Disaggregate all failed:", error);
-            showMessage(error.message || "Failed to disaggregate all appliance models.", "error");
+            if (failures.length) showMessage("Unavailable: " + failures.join(", "), "error");
+            else showMessage("Mains decomposition complete.", "success");
         } finally {
             setDisaggregationRunning(false);
             hideChartLoading();
@@ -3632,10 +3771,11 @@
 
     function computeSeriesDurationHours(series) {
         if (!Array.isArray(series) || series.length < 2) return 0;
-        const startX = Number(series[0]?.x);
-        const endX = Number(series[series.length - 1]?.x);
-        if (!Number.isFinite(startX) || !Number.isFinite(endX) || endX <= startX) return 0;
-        return (endX - startX) / 3600000;
+        let duration = 0;
+        for (let i = 0; i + 1 < series.length; i++) {
+            if (Number.isFinite(series[i].y)) duration += Math.max(0, series[i + 1].x - series[i].x);
+        }
+        return duration / 3600000;
     }
 
     function toIsoUtcNoMs(date) {
@@ -3644,8 +3784,7 @@
 
     function getSelectedRangeBounds() {
         const days = parseInt(historyRangeSelect?.value, 10) || 7;
-        const now = new Date();
-        const endUtc = new Date(now.getTime());
+        const endUtc = new Date(Math.floor(Date.now() / 1000) * 1000);
         const startUtc = new Date(endUtc.getTime() - (days * 24 * 60 * 60 * 1000));
         return { startUtc, endUtc };
     }
@@ -3682,7 +3821,7 @@
     }
 
     function setStatsFromSeries(series) {
-        const values = Array.isArray(series) ? series.map(point => Number(point?.y)).filter(Number.isFinite) : [];
+        const values = Array.isArray(series) ? series.map(point => point?.y).filter(Number.isFinite) : [];
         const sampleCount = values.length;
         const totalEnergyWh = computeSeriesEnergyWh(series);
         const durationHours = computeSeriesDurationHours(series);
@@ -3690,26 +3829,23 @@
 
         energyStat.textContent = sampleCount ? formatEnergy(totalEnergyWh) : "-";
         avgPowerStat.textContent = Number.isFinite(averagePower) ? formatPower(averagePower) : "-";
-        maxPowerStat.textContent = sampleCount ? formatPower(Math.max(...values)) : "-";
+        maxPowerStat.textContent = sampleCount ? formatPower(values.reduce((peak, y) => Math.max(peak, y), 0)) : "-";
         latestPowerStat.textContent = sampleCount ? formatPower(values[values.length - 1]) : "-";
     }
 
     function updateLatestPowerFromSensors() {
         if (!latestPowerStat || !mainSensorSelect?.value) return;
         if (mainSensorSelect.value === "__all__") {
-            const total = currentMains.reduce((sum, mains) => {
+            const readings = currentMains.map(mains => {
                 const sensor = sensorsById.get(mains.sensor_id);
-                const liveValue = clampDashboardDisplayPower(normalizeDashboardPowerValue(sensor?.state, sensor));
-                return sum + (Number.isFinite(liveValue) ? liveValue : 0);
-            }, 0);
-            latestPowerStat.textContent = formatPower(total);
+                return clampDashboardDisplayPower(normalizeDashboardPowerValue(sensor?.state, sensor));
+            });
+            latestPowerStat.textContent = readings.every(Number.isFinite)
+                ? formatPower(readings.reduce((a, b) => a + b, 0)) : "-";
             return;
         }
         const sensor = sensorsById.get(mainSensorSelect.value);
-        const liveValue = clampDashboardDisplayPower(normalizeDashboardPowerValue(sensor?.state, sensor));
-        if (Number.isFinite(liveValue)) {
-            latestPowerStat.textContent = formatPower(liveValue);
-        }
+        latestPowerStat.textContent = formatPower(clampDashboardDisplayPower(normalizeDashboardPowerValue(sensor?.state, sensor)));
     }
 
     async function fetchSensors() {
@@ -3772,6 +3908,10 @@
 
             for (let j = i; j < blockEnd; j++) {
                 const pt = series[j];
+                if (pt.y === null) {
+                    if (j === i || series[j - 1].y !== null) out.push(pt);
+                    continue;
+                }
                 if (pt.y < minY) {
                     minY = pt.y;
                     minPt = pt;
@@ -3792,7 +3932,7 @@
 
         out.sort((a, b) => a.x - b.x);
 
-        if (out.length <= targetPoints) return out;
+        if (out.length <= targetPoints || out.some(p => p.y === null)) return out;
 
         const thinned = [];
         const step = Math.ceil(out.length / targetPoints);
@@ -3820,15 +3960,9 @@
     function getInterpolatedSeriesValueAtTimestamp(series, timestamp) {
         if (!Array.isArray(series) || series.length === 0 || !Number.isFinite(timestamp)) return null;
 
-        const points = series
-            .map((point) => ({ x: Number(point?.x), y: Number(point?.y) }))
-            .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
-            .sort((a, b) => a.x - b.x);
-
-        if (!points.length) return null;
-        if (timestamp <= points[0].x) return points[0].y;
-        if (timestamp >= points[points.length - 1].x) return points[points.length - 1].y;
-
+        // Already sorted. Do not copy, sort or turn missing readings into zero on every pointer move.
+        const points = series;
+        if (timestamp < points[0].x || timestamp > points[points.length - 1].x) return null;
         let lo = 0;
         let hi = points.length - 1;
         while (lo <= hi) {
@@ -3841,7 +3975,7 @@
 
         const left = points[Math.max(0, hi)];
         const right = points[Math.min(points.length - 1, lo)];
-        if (!left || !right) return left?.y ?? right?.y ?? null;
+        if (!Number.isFinite(left?.y) || !Number.isFinite(right?.y)) return null;
         if (right.x <= left.x) return left.y;
 
         const ratio = (timestamp - left.x) / (right.x - left.x);
@@ -3898,11 +4032,11 @@
                     "day";
             }
             if (mainsSignalChart.options?.scales?.x?.ticks) {
-                mainsSignalChart.options.scales.x.ticks.maxTicksLimit = isPhoneScreen() ? 3 : (isCompactScreen() ? 4 : 8);
+                mainsSignalChart.options.scales.x.ticks.maxTicksLimit = signalTickLimit(mainsSignalChart.width);
             }
 
             mainsSignalChart.data.datasets[0].data = decimateSeriesForRange(fullSignalSeries, minX, maxX, 1200);
-            activeInlinePredictions.forEach((prediction, index) => {
+            plotted().forEach((prediction, index) => {
                 const dataset = mainsSignalChart.data.datasets[index + 1];
                 if (!dataset) return;
                 dataset.data = decimateSeriesForRange(prediction.powerSeries, minX, maxX, 1200);
@@ -3911,6 +4045,10 @@
             });
             mainsSignalChart.update("none");
         }, 80);
+    }
+
+    function signalTickLimit(width) {
+        return Math.max(2, Math.min(8, Math.floor((width - 50) / 82)));
     }
 
     function renderSignalChart(series, options = {}) {
@@ -3935,8 +4073,8 @@
         const maxX = series.length ? series[series.length - 1].x : undefined;
         const initialMinX = Number.isFinite(previousMinX) ? previousMinX : minX;
         const initialMaxX = Number.isFinite(previousMaxX) ? previousMaxX : maxX;
-        const predictionDatasets = activeInlinePredictions.map((prediction) => ({
-            label: `${prediction.modelName} Prediction (W)`,
+        const predictionDatasets = plotted().map((prediction) => ({
+            label: `${seriesLabel(prediction)} (W)`,
             data: prediction.powerSeries,
             fullPredictionPowerSeries: prediction.powerSeries,
             predictionStateSeries: prediction.stateSeries,
@@ -3947,8 +4085,9 @@
             fill: false,
             pointRadius: 0,
             borderWidth: 2,
-            tension: 0.15,
-            spanGaps: true,
+            borderDash: prediction === residualOverlay ? [9, 4] : prediction === baseOverlay ? [6, 3] : [],
+            tension: prediction.measured || prediction === residualOverlay || prediction === baseOverlay ? 0 : 0.15,
+            spanGaps: !prediction.measured && prediction !== residualOverlay && prediction !== baseOverlay,
         }));
 
         mainsSignalChart = new Chart(ctx, {
@@ -3966,7 +4105,7 @@
                         pointRadius: 0,
                         borderWidth: 1.5,
                         tension: 0,
-                        spanGaps: true,
+                        spanGaps: false,
                     }
                 ].concat(predictionDatasets)
             },
@@ -3974,6 +4113,9 @@
                 responsive: true,
                 maintainAspectRatio: false,
                 animation: false,
+                onResize(chart, size) {
+                    chart.options.scales.x.ticks.maxTicksLimit = signalTickLimit(size.width);
+                },
                 plugins: {
                     legend: {
                         display: true,
@@ -4059,7 +4201,7 @@
                         ticks: {
                             maxRotation: 0,
                             autoSkip: true,
-                            maxTicksLimit: isPhoneScreen() ? 3 : (isCompactScreen() ? 4 : 8),
+                            maxTicksLimit: signalTickLimit(chartEl.parentElement.clientWidth),
                             callback: (value, index, ticks) => {
                                 const raw = (ticks && ticks[index] && typeof ticks[index].value === "number")
                                     ? ticks[index].value
@@ -4081,7 +4223,10 @@
                                     return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
                                 }
                                 if (unit === "hour") {
-                                    return d.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+                                    return [
+                                        d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                                        d.toLocaleDateString([], { weekday: "short" }),
+                                    ];
                                 }
                                 return d.toLocaleDateString([], { weekday: "short", day: "2-digit", month: "2-digit" });
                             }
@@ -4134,6 +4279,301 @@
         const assigned = modelAssignedMainsId(embedding);
         if (selected === "__all__") return true;
         return assigned === selected;
+    }
+
+    let physicalSensors = [];
+    let maxGapMs = 300000;
+    let signalBounds = null;
+    let signalLoading = false;
+    let disposed = false;
+    const feedSignals = new Map();
+    const baseByFeed = new Map();
+    const sensorKey = id => "physical:" + id;
+    const visibleSensors = () => physicalSensors.filter(s =>
+        selectedMainsValue() === "__all__" || s.main_sensor_id === selectedMainsValue());
+    const baseOverlay = {modelKey: "__baseload__", modelName: "Base Load", color: "#0284c7", powerSeries: []};
+    const residualOverlay = {modelKey: "__residual__", color: "#d97706", hidden: true, powerSeries: []};
+    const seriesLabel = p => p === baseOverlay || p === residualOverlay
+        ? p.modelName : p.modelName + (p.measured ? " \u00b7 Measured" : " \u00b7 Estimated");
+
+    function subtractionMeters(group) {
+        return group.filter(p => p.measured && physicalSensors.some(s =>
+            s.subtract && s.sensor_id === p.entity && s.main_sensor_id === p.mainSensorId));
+    }
+
+    // Cache per aligned grid and selected meter set. The overlay and preview
+    // use the signed and nonnegative outputs of the very same calculation.
+    const residualCache = new Map();
+    let residualPending = null;
+
+    function resetResiduals() {
+        residualCache.clear();
+        residualPending = null;
+        residualOverlay.powerSeries = [];
+        residualOverlay.hidden = true;
+    }
+
+    async function residualForFeed(id, meters) {
+        const grid = feedSignals.get(id);
+        const selected = meters.filter(p => p.mainSensorId === id);
+        if (!selected.length) return {signed_w: grid.map(p => p.y)};
+        const key = JSON.stringify([id, ...selected.map(p => p.entity)]);
+        const cached = residualCache.get(key);
+        if (cached?.grid === grid && selected.every((p, i) => cached.selected[i] === p)) return cached.request;
+
+        const request = calculateResidual(grid, selected);
+        residualCache.set(key, {grid, selected, request});
+        try {
+            return await request;
+        } catch (error) {
+            if (residualCache.get(key)?.request === request) residualCache.delete(key);
+            throw error;
+        }
+    }
+
+    async function calculateResidual(grid, selected) {
+        const meters = selected.map(({powerSeries}) => {
+            if (powerSeries.length !== grid.length || powerSeries.some((p, i) => p.x !== grid[i].x)) {
+                throw new Error("Sensor timestamps do not match mains.");
+            }
+            return powerSeries.map(p => p.y);
+        });
+        const response = await fetch("dashboard/residual", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            signal: AbortSignal.timeout(60000),
+            body: JSON.stringify({
+                timestamps_ms: grid.map(p => p.x), mains_w: grid.map(p => p.y), meters_w: meters,
+            }),
+        });
+        if (!response.ok) throw new Error("Could not calculate residual mains.");
+        const data = await response.json();
+        for (const values of [data.signed_w, data.inference_w]) {
+            if (!Array.isArray(values) || values.length !== grid.length ||
+                values.some((w, i) => grid[i].y === null ? w !== null : !Number.isFinite(w))) {
+                throw new Error("Invalid residual mains response.");
+            }
+        }
+        return data;
+    }
+
+    function legendSeries() {
+        const all = focusedAppliance === null;
+        const group = activeInlinePredictions.filter(p => all || p.modelKey === focusedAppliance);
+        if (!group.length) return [];
+        const meters = subtractionMeters(group);
+        if (meters.length) {
+            residualOverlay.modelName = all ? "Residual Mains" : "Mains \u2212 " + meters[0].modelName;
+            group.push(residualOverlay);
+        }
+        if (all) group.push(baseOverlay);
+        return group;
+    }
+    const plotted = () => legendSeries().filter(p => !p.hidden);
+
+    function isOffline(id) {
+        const sensor = allSensorsById.get(id);
+        return !sensor || !Number.isFinite(normalizeDashboardPowerValue(sensor.state, sensor));
+    }
+
+    function sourceIcon(measured) {
+        const label = measured ? "Measured" : "Estimated";
+        return `<i class="source-icon source-${measured ? "sensor" : "model"} fas fa-${measured ? "plug" : "microchip"}" role="img" aria-label="${label}" title="${label}"></i>`;
+    }
+
+    function applianceHeader(name, measured, actions) {
+        return `
+            <div class="embedding-topline">
+                <div>
+                    <div class="embedding-name">${escapeDashboardTrainingHtml(name)}</div>
+                    <span class="appliance-kind source-${measured ? "sensor" : "model"}">
+                        ${sourceIcon(measured)} ${measured ? "Power sensor" : "NILM model"}
+                    </span>
+                </div>
+                ${actions ? `<div class="embedding-actions">${actions}</div>` : ""}
+            </div>`;
+    }
+
+    function physicalCard(item) {
+        const card = document.createElement("div");
+        card.className = "embedding-card";
+        card.dataset.physical = item.sensor_id;
+        const actions = `
+            <button type="button" class="embedding-edit-btn" data-physical-action="edit" title="Edit sensor" aria-label="Edit sensor">
+                <i class="fas fa-pen" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="embedding-delete-btn" data-physical-action="unlink" title="Remove sensor" aria-label="Remove sensor">
+                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+            </button>`;
+        card.innerHTML = `
+            ${applianceHeader(item.label, true, actions)}
+            <span data-offline ${isOffline(item.sensor_id) ? "" : "hidden"}>Unavailable</span>
+            <details class="embedding-entities">
+                <summary class="embedding-entities-label">Home Assistant Entity</summary>
+                <div class="embedding-entity-name">${escapeDashboardTrainingHtml(item.sensor_id)}</div>
+            </details>
+            <button type="button" class="embedding-preview-btn" data-physical-action="plot">
+                <i class="fas fa-chart-line" aria-hidden="true"></i>
+                <span>Show readings</span>
+            </button>`;
+        return card;
+    }
+
+    function confirmSensorRemoval(item) {
+        const modal = document.getElementById("removeSensorModal");
+        const feed = currentMains.find(m => m.sensor_id === item.main_sensor_id);
+        document.getElementById("removeSensorMessage").textContent =
+            `Remove "${item.label}" (${item.sensor_id}) from "${mainsLabel(feed)}"? The entity and its history will remain in Home Assistant.`;
+        const error = document.getElementById("removeSensorError");
+        error.textContent = "";
+        const cancel = document.getElementById("removeSensorCancel");
+        const submit = document.getElementById("removeSensorConfirm");
+        cancel.onclick = () => modal.close();
+        modal.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+        document.getElementById("removeSensorForm").onsubmit = async event => {
+            event.preventDefault();
+            if (submit.disabled) return;
+            submit.disabled = cancel.disabled = true;
+            try {
+                await savePhysical(physicalSensors.filter(sensor => sensor !== item));
+                modal.close();
+                showMessage("Sensor removed from the dashboard.", "success");
+            } catch (err) {
+                error.textContent = err.message;
+            } finally {
+                submit.disabled = cancel.disabled = false;
+            }
+        };
+        modal.showModal();
+    }
+
+    async function savePhysical(items) {
+        const response = await fetch("config", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({power_sensors: items, expected_power_sensors: physicalSensors, expected_mains: currentMains}),
+        });
+        if (!response.ok) throw new Error((await response.json()).message || "Could not save sensors.");
+        physicalSensors = items;
+        // A changed input invalidates cached individual and batch estimates.
+        baseByFeed.clear();
+        resetResiduals();
+        clearInlinePrediction();
+        renderEmbeddings(currentEmbeddings);
+    }
+
+    function openPhysical(feedId, item = null) {
+        const modal = document.getElementById("physicalModal");
+        const select = document.getElementById("physicalEntity");
+        const name = document.getElementById("physicalName");
+        const subtract = document.getElementById("physicalSubtract");
+        subtract.checked = item ? item.subtract === true : true;
+        const error = document.getElementById("physicalError");
+        const submit = document.getElementById("physicalSave");
+        const feed = currentMains.find(m => m.sensor_id === feedId);
+        document.getElementById("physicalFeed").value = feed?.label ? mainsLabel(feed) + " (" + feedId + ")" : feedId;
+        document.getElementById("physicalTitle").textContent = item ? "Edit power sensor" : "Add power sensor";
+        submit.textContent = item ? "Save" : "Add sensor";
+        const used = new Set([...currentMains, ...physicalSensors].map(s => s.sensor_id));
+        select.replaceChildren(new Option("Select a power sensor", ""));
+        if (item) select.add(new Option(item.sensor_id, item.sensor_id));
+        for (const sensor of sensorsById.values()) {
+            if (used.has(sensor.entity_id) || !sensorUsesPowerUnit(sensor)) continue;
+            const label = sensor.friendly_name && sensor.friendly_name !== sensor.entity_id
+                ? sensor.friendly_name + " (" + sensor.entity_id + ")" : sensor.entity_id;
+            select.add(new Option(label, sensor.entity_id));
+        }
+        select.value = item?.sensor_id || "";
+        name.value = item?.label || "";
+        select.onchange = () => {
+            if (!item || !name.value.trim()) name.value = sensorsById.get(select.value)?.friendly_name || "";
+        };
+        submit.disabled = select.length < 2;
+        error.textContent = submit.disabled ? "No additional power sensors available." : "";
+        const cancel = document.getElementById("physicalCancel");
+        const close = () => { if (!cancel.disabled) modal.close(); };
+        cancel.onclick = close;
+        modal.oncancel = event => { if (cancel.disabled) event.preventDefault(); };
+        modal.onclick = e => {
+            const rect = modal.getBoundingClientRect();
+            if (e.target === modal && (e.clientX < rect.left || e.clientX > rect.right ||
+                e.clientY < rect.top || e.clientY > rect.bottom)) close();
+        };
+        document.getElementById("physicalForm").onsubmit = async e => {
+            e.preventDefault();
+            if (submit.disabled) return;
+            submit.disabled = cancel.disabled = select.disabled = subtract.disabled = name.disabled = true;
+            try {
+                if (!name.value.trim()) throw new Error("Enter a display name.");
+                if (select.value !== item?.sensor_id && used.has(select.value)) {
+                    throw new Error("This sensor is already linked.");
+                }
+                const entry = {
+                    main_sensor_id: feedId, sensor_id: select.value, label: name.value.trim(), subtract: subtract.checked,
+                    unit: sensorsById.get(select.value)?.unit_of_measurement || item?.unit,
+                };
+                await savePhysical(item ? physicalSensors.map(s => s === item ? entry : s)
+                    : [...physicalSensors, entry]);
+                modal.close();
+            } catch (err) {
+                error.textContent = err.message;
+            } finally {
+                submit.disabled = cancel.disabled = select.disabled = subtract.disabled = name.disabled = false;
+            }
+        };
+        modal.showModal();
+        select.focus();
+    }
+
+    async function loadReadings(items) {
+        const missing = [];
+        for (const item of items) {
+            if (disposed) break;
+            const key = sensorKey(item.sensor_id);
+            const grid = feedSignals.get(item.main_sensor_id);
+            try {
+                if (!grid?.length) throw new Error("Missing mains");
+                const powerSeries = await dashboardHistory(item.sensor_id, grid, item.unit);
+                for (let i = 0; i < powerSeries.length; i++) {
+                    if (!Number.isFinite(grid[i].y)) powerSeries[i].y = null;
+                }
+                if (!powerSeries.some((p, i) => i + 1 < grid.length && Number.isFinite(p.y) && Number.isFinite(grid[i].y))) {
+                    throw new Error("No readings overlapping the mains history");
+                }
+                baseByFeed.delete(item.main_sensor_id);
+                if (item.subtract) {
+                    // A previously unavailable sensor may now change the input.
+                    activeInlinePredictions = activeInlinePredictions.filter(p => p.measured || p.mainSensorId !== item.main_sensor_id);
+                    resetResiduals();
+                }
+                upsertInlinePrediction({
+                    measured: true, modelKey: key, modelName: item.label, entity: item.sensor_id,
+                    mainSensorId: item.main_sensor_id, powerSeries, stateSeries: [],
+                    color: colorForInlinePrediction(key, activeInlinePredictions.length),
+                });
+            } catch (err) {
+                console.warn(item.sensor_id, err);
+                activeInlinePredictions = activeInlinePredictions.filter(p => p.modelKey !== key);
+                missing.push(item.label);
+            }
+        }
+        return missing;
+    }
+
+    async function showReadings(item) {
+        if (isDisaggregationRunning || signalLoading) return;
+        setDisaggregationRunning(true);
+        showChartLoading("Loading sensor readings...");
+        focusSignalChartOnMobile();
+        try {
+            const missing = await loadReadings([item]);
+            if (!missing.length) focusSeries(sensorKey(item.sensor_id));
+            if (disposed) return;
+            renderInlinePredictionUi();
+            renderSignalChart(fullSignalSeries);
+            if (missing.length) showMessage("No readings for " + missing.join(", "), "error");
+        } finally {
+            setDisaggregationRunning(false);
+            hideChartLoading();
+        }
     }
 
     function renderEmbeddingCard(embedding) {
@@ -4196,12 +4636,12 @@
             `
             : "";
 
+        const actions = embedding.deletable ? `
+            <button class="embedding-delete-btn" type="button" data-embedding-delete="${escapeDashboardTrainingHtml(embedding.model_key)}" data-embedding-label="${escapeDashboardTrainingHtml(embedding.name)}" title="Delete appliance model" aria-label="Delete appliance model">
+                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+            </button>` : "";
         card.innerHTML = `
-            <div class="embedding-topline">
-                <div>
-                    <div class="embedding-name">${embedding.name}</div>
-                </div>
-            </div>
+            ${applianceHeader(embedding.name, false, actions)}
             <div class="embedding-meta">
                 Updated: <strong>${formatTimestamp(embedding.updated_at)}</strong>
             </div>
@@ -4215,16 +4655,9 @@
                 </div>
                 <button class="embedding-preview-btn" type="button" data-embedding-preview="${escapeDashboardTrainingHtml(embedding.model_key)}" data-embedding-label="${escapeDashboardTrainingHtml(embedding.name)}" data-embedding-assigned="${assigned ? "true" : "false"}" ${isDisaggregationRunning || !assigned ? "disabled" : ""}>
                     <i class="fas fa-chart-line" aria-hidden="true"></i>
-                    Disaggregate
+                    <span>Disaggregate</span>
                 </button>
             </div>
-            ${embedding.deletable ? `
-                <div class="embedding-actions">
-                    <button class="embedding-delete-btn" type="button" data-embedding-delete="${escapeDashboardTrainingHtml(embedding.model_key)}" data-embedding-label="${escapeDashboardTrainingHtml(embedding.name)}" title="Delete appliance model" aria-label="Delete appliance model">
-                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
-                    </button>
-                </div>
-            ` : ``}
         `;
         return card;
     }
@@ -4256,7 +4689,8 @@
         const unassignedModels = safeEmbeddings.filter((embedding) => !modelAssignedMainsId(embedding));
         const visibleAssignedEmbeddings = visibleEmbeddings.filter((embedding) => modelAssignedMainsId(embedding));
         embeddingsCountStat.textContent = String(visibleAssignedEmbeddings.length);
-        if (previewAllEmbeddingsButton) previewAllEmbeddingsButton.disabled = isDisaggregationRunning || visibleAssignedEmbeddings.length === 0;
+        document.getElementById("sensorCountStat").textContent = visibleSensors().length;
+        syncDisaggregationButtons();
 
         const selected = selectedMainsValue();
         const groups = selected === "__all__"
@@ -4279,6 +4713,7 @@
                         </div>
                     </div>
                     <div class="mains-group-actions">
+                        <button class="embedding-preview-btn" type="button" data-add-physical="${escapeDashboardTrainingHtml(mains.sensor_id)}">+ Add sensor</button>
                         <button class="mains-icon-btn" type="button" title="Edit mains power sensor" aria-label="Edit mains power sensor" data-mains-edit="${mains.sensor_id}">
                             <i class="fas fa-pen" aria-hidden="true"></i>
                         </button>
@@ -4289,10 +4724,12 @@
                 </div>
             `;
             groupModels.forEach((embedding) => group.appendChild(renderEmbeddingCard(embedding)));
-            if (!groupModels.length) {
+            const linked = physicalSensors.filter(item => item.main_sensor_id === mains.sensor_id);
+            linked.forEach(item => group.appendChild(physicalCard(item)));
+            if (!groupModels.length && !linked.length) {
                 const emptyMessage = document.createElement("div");
                 emptyMessage.className = "mains-group-empty";
-                emptyMessage.textContent = "No appliance models are trained for this mains sensor yet. Train an appliance from the Training interface to add one.";
+                emptyMessage.textContent = "Add a power sensor or train a model for this mains feed.";
                 group.appendChild(emptyMessage);
             }
             embeddingsList.appendChild(group);
@@ -4327,6 +4764,7 @@
                 </div>
             `;
         }
+        syncDisaggregationButtons();
     }
 
     async function deleteEmbedding(modelKey) {
@@ -4336,6 +4774,7 @@
             throw new Error(payload.message || `Failed to delete appliance model: HTTP ${response.status}`);
         }
 
+        clearInlinePrediction(modelKey);
         showMessage(payload.message || "Deleted appliance model.", "success");
         await fetchEmbeddings();
     }
@@ -4385,6 +4824,7 @@
             throw new Error(payload.message || `Failed to assign appliance model: HTTP ${response.status}`);
         }
 
+        clearInlinePrediction(modelKey);
         await fetchConfig();
         await fetchEmbeddings();
         showMessage(
@@ -4437,13 +4877,16 @@
     }
 
     async function refreshLatestPowerStat() {
-        if (!mainSensorSelect?.value || mainSensorSelect.value === "__all__") return;
+        if (!mainSensorSelect?.value) return;
         try {
             const allSensors = await fetchSensors();
             allSensorsById = new Map(allSensors.map((sensor) => [sensor.entity_id, sensor]));
             const sensors = allSensors.filter((sensor) => isDashboardPowerSensor(sensor));
             sensorsById = new Map(sensors.map((sensor) => [sensor.entity_id, sensor]));
             updateLatestPowerFromSensors();
+            embeddingsList?.querySelectorAll("[data-physical]").forEach(card => {
+                card.querySelector("[data-offline]").hidden = !isOffline(card.dataset.physical);
+            });
         } catch (error) {
             console.debug("Latest power refresh skipped:", error);
         }
@@ -4458,50 +4901,11 @@
         return `history/period/${startDateForPath}?end_time=${endDateForQuery}&filter_entity_id=${sensorId}`;
     }
 
-    function buildHistoryUrl() {
-        return buildHistoryUrlForSensor(mainSensorSelect.value || "");
-    }
-
-    function aggregateMainsSeries(seriesList, startMs, endMs) {
-        const validSeries = (seriesList || []).filter((series) => Array.isArray(series) && series.length);
-        if (!validSeries.length) return [];
-        const safeStart = Number.isFinite(startMs)
-            ? startMs
-            : Math.min(...validSeries.map((series) => Number(series[0]?.x)).filter(Number.isFinite));
-        const safeEnd = Number.isFinite(endMs)
-            ? endMs
-            : Math.max(...validSeries.map((series) => Number(series[series.length - 1]?.x)).filter(Number.isFinite));
-        if (!Number.isFinite(safeStart) || !Number.isFinite(safeEnd) || safeEnd < safeStart) return [];
-
-        const normalized = validSeries.map((series) => series
-            .map((point) => ({ x: Number(point?.x), y: Number(point?.y) }))
-            .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
-            .sort((a, b) => a.x - b.x));
-        const indexes = normalized.map(() => -1);
-        const sampleAt = (timestamp) => normalized.reduce((totalPower, series, seriesIndex) => {
-            while (indexes[seriesIndex] + 1 < series.length && series[indexes[seriesIndex] + 1].x <= timestamp) {
-                indexes[seriesIndex] += 1;
-            }
-            return indexes[seriesIndex] >= 0
-                ? totalPower + Math.max(0, series[indexes[seriesIndex]].y)
-                : totalPower;
-        }, 0);
-
-        const out = [];
-        for (let t = safeStart; t <= safeEnd; t += DASHBOARD_DISPLAY_SAMPLE_MS) {
-            out.push({ x: t, y: sampleAt(t) });
-        }
-        if (out.length && out[out.length - 1].x !== safeEnd) {
-            out.push({ x: safeEnd, y: sampleAt(safeEnd) });
-        }
-        return out;
-    }
-
     async function fetchSeriesForSensor(sensorEntityId, bounds = null) {
         if (!sensorEntityId) return [];
 
-        const sensorMeta = allSensorsById.get(sensorEntityId);
-        const response = await fetch(buildHistoryUrlForSensor(sensorEntityId, bounds));
+        const sensorMeta = allSensorsById.get(sensorEntityId) || {unit_of_measurement: currentMains.find(m => m.sensor_id === sensorEntityId)?.unit};
+        const response = await fetch(buildHistoryUrlForSensor(sensorEntityId, bounds), {signal: AbortSignal.timeout(60000)});
         if (!response.ok) {
             return [];
         }
@@ -4512,40 +4916,45 @@
     }
 
     async function fetchAndRenderSignal() {
-        if (!mainSensorSelect.value) {
-            fullSignalSeries = [];
-            setStatsFromSeries([]);
-            renderSignalChart([], { preserveViewRange: false });
-            return;
-        }
-
+        signalLoading = true;
+        signalBounds = getSelectedRangeBounds();
+        feedSignals.clear();
+        resetResiduals();
+        baseByFeed.clear();
+        fullSignalSeries = [];
+        activeInlinePredictions = [];
+        focusedAppliance = null;
+        renderInlinePredictionUi();
         showChartLoading();
         try {
-            const { startUtc, endUtc } = getSelectedRangeBounds();
-            if (mainSensorSelect.value === "__all__") {
-                const histories = await Promise.all(currentMains.map((mains) => fetchSeriesForSensor(mains.sensor_id, { startUtc, endUtc })));
-                fullSignalSeries = aggregateMainsSeries(histories, startUtc.getTime(), endUtc.getTime());
-            } else {
-                const response = await fetch(buildHistoryUrl());
-                if (!response.ok) {
-                    throw new Error(`Failed to load history: HTTP ${response.status}`);
-                }
-
-                const payload = await response.json();
-                const rawSeries = Array.isArray(payload) && Array.isArray(payload[0]) ? payload[0] : [];
-                const sensorMeta = allSensorsById.get(mainSensorSelect.value);
-                const normalizedRawSeries = normalizeDashboardSeries(rawSeries, sensorMeta);
-                fullSignalSeries = buildDashboardDisplaySeries(
-                    normalizedRawSeries,
-                    startUtc.getTime(),
-                    endUtc.getTime()
-                );
-            }
-
+            const selected = selectedMainsValue();
+            const feeds = currentMains.filter(m => selected === "__all__" || m.sensor_id === selected);
+            const start = signalBounds.startUtc.getTime();
+            const end = signalBounds.endUtc.getTime();
+            const timeline = [];
+            for (let x = start; x < end; x += DASHBOARD_DISPLAY_SAMPLE_MS) timeline.push({x});
+            timeline.push({x: end});
+            const histories = await Promise.allSettled(feeds.map(m =>
+                dashboardHistory(m.sensor_id, timeline, m.unit || "W")));
+            if (disposed) return;
+            histories.forEach((result, i) => {
+                const grid = result.value;
+                if (!grid?.some((p, j) => j + 1 < grid.length && Number.isFinite(p.y))) return;
+                feedSignals.set(feeds[i].sensor_id, grid);
+                if (!fullSignalSeries.length) fullSignalSeries = grid;
+                else fullSignalSeries = fullSignalSeries.map(({x, y}, j) => ({
+                    x, y: y === null && grid[j].y === null ? null : (y ?? 0) + (grid[j].y ?? 0),
+                }));
+            });
             setStatsFromSeries(fullSignalSeries);
             updateLatestPowerFromSensors();
             renderSignalChart(fullSignalSeries, { preserveViewRange: false });
+            if (feedSignals.size !== feeds.length) {
+                showMessage("Missing mains history: " + feeds.filter(m => !feedSignals.has(m.sensor_id)).map(mainsLabel).join(", "), "error");
+            }
         } finally {
+            signalLoading = false;
+            syncDisaggregationButtons();
             hideChartLoading();
         }
     }
@@ -4569,39 +4978,11 @@
         }
 
         const config = await response.json();
+        physicalSensors = Array.isArray(config.power_sensors) ? config.power_sensors : [];
+        maxGapMs = (config.dashboard_max_gap_s || 300) * 1000;
         currentMains = Array.isArray(config.mains) ? config.mains : [];
         currentApplianceMains = (config.appliance_mains && typeof config.appliance_mains === "object") ? config.appliance_mains : {};
         await fetchSensorsAndPopulateSelect(mainSensorSelect?.value || config.main_sensor_id || currentMains[0]?.sensor_id || "__all__");
-    }
-
-    async function saveConfig() {
-        const selected = mainSensorSelect?.value;
-        const configPayload = {};
-        if (selected && selected !== "__all__") {
-            const selectedIndex = currentMains.findIndex((mains) => mains.sensor_id === selected);
-            if (selectedIndex > 0) {
-                currentMains = [currentMains[selectedIndex], ...currentMains.filter((_, index) => index !== selectedIndex)];
-            }
-            const sensorMeta = allSensorsById.get(selected);
-            currentMains = currentMains.map((mains, index) => index === 0 ? { ...mains, unit: sensorMeta?.unit_of_measurement || mains.unit || null } : mains);
-        }
-        configPayload.mains = currentMains;
-        configPayload.appliance_mains = currentApplianceMains;
-
-        const response = await fetch("config", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(configPayload)
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(errorText || `HTTP ${response.status}`);
-        }
-
-        showMessage("Mains configuration saved successfully.", "success");
     }
 
     function openMainsConfigModal(sensorId = null) {
@@ -4624,6 +5005,7 @@
     function populateMainsConfigSensorOptions(allowSensorId = null) {
         if (!mainsConfigSensorSelect || !mainsConfigStatus || !confirmMainsConfigButton) return;
         const configured = new Set(currentMains.map((mains) => mains.sensor_id).filter((sensorId) => sensorId !== allowSensorId));
+        physicalSensors.forEach(s => configured.add(s.sensor_id));
         const available = Array.from(sensorsById.values()).filter((sensor) => !configured.has(sensor.entity_id));
         const editing = Boolean(allowSensorId);
         mainsConfigSensorSelect.innerHTML = "";
@@ -4631,7 +5013,7 @@
             mainsConfigSensorSelect.innerHTML = `<option value="">No additional power sensors available</option>`;
             mainsConfigSensorSelect.disabled = true;
             confirmMainsConfigButton.disabled = true;
-            mainsConfigStatus.textContent = "Every available Home Assistant power sensor is already configured as a mains power sensor.";
+            mainsConfigStatus.textContent = "All available power sensors are already in use.";
             return;
         }
         mainsConfigSensorSelect.disabled = false;
@@ -4648,23 +5030,29 @@
         available.forEach((sensor) => {
             const option = document.createElement("option");
             option.value = sensor.entity_id;
-            option.textContent = sensor.friendly_name || sensor.entity_id;
+            option.textContent = sensor.friendly_name && sensor.friendly_name !== sensor.entity_id
+                ? sensor.friendly_name + " (" + sensor.entity_id + ")" : sensor.entity_id;
             mainsConfigSensorSelect.appendChild(option);
         });
     }
 
     async function persistMainsConfiguration(nextMains, nextAssignments, selectedAfterSave = null) {
-        currentMains = nextMains;
-        currentApplianceMains = nextAssignments;
-        const primaryMains = currentMains[0] || null;
+        const primaryMains = nextMains[0] || null;
+        const linked = physicalSensors.map(item =>
+            item.main_sensor_id === pendingMainsEditSensorId
+                ? {...item, main_sensor_id: selectedAfterSave} : item
+        ).filter(item => nextMains.some(m => m.sensor_id === item.main_sensor_id));
         const response = await fetch("config", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 main_sensor_id: primaryMains?.sensor_id || null,
                 main_sensor_unit: primaryMains?.unit || null,
-                mains: currentMains,
-                appliance_mains: currentApplianceMains,
+                mains: nextMains,
+                appliance_mains: nextAssignments,
+                power_sensors: linked,
+                expected_power_sensors: physicalSensors,
+                expected_mains: currentMains,
             }),
         });
         const payload = await response.json().catch(() => ({}));
@@ -4747,7 +5135,7 @@
                 fetchEmbeddings(),
                 pollDashboardTrainingJobs(),
             ]);
-            showMessage("Configuration, mains signal, and appliance models loaded.", "success");
+            syncDisaggregationButtons();
         } catch (error) {
             console.error("Config UI refresh failed:", error);
             showMessage(error.message || "Failed to refresh the configuration page.", "error");
@@ -4760,7 +5148,6 @@
         mainsEmptyHintAddButton = document.getElementById("mainsEmptyHintAddButton");
         historyRangeSelect = document.getElementById("historyRangeSelect");
         addMainsButton = document.getElementById("addMainsButton");
-        applianceModelsSummary = document.getElementById("applianceModelsSummary");
         mainsConfigModal = document.getElementById("mainsConfigModal");
         mainsConfigModalTitle = document.getElementById("mainsConfigModalTitle");
         mainsConfigSensorSelect = document.getElementById("mainsConfigSensorSelect");
@@ -4867,6 +5254,17 @@
             await openAllPredictionPreviews();
         };
         embeddingsListClickHandler = async (event) => {
+            const add = event.target.closest("[data-add-physical]");
+            if (add) return openPhysical(add.dataset.addPhysical);
+            const physicalButton = event.target.closest("[data-physical-action]");
+            if (physicalButton) {
+                const id = physicalButton.closest("[data-physical]").dataset.physical;
+                const item = physicalSensors.find(s => s.sensor_id === id);
+                if (!item) return;
+                if (physicalButton.dataset.physicalAction === "edit") return openPhysical(item.main_sensor_id, item);
+                if (physicalButton.dataset.physicalAction === "unlink") return confirmSensorRemoval(item);
+                return activateAppliance(sensorKey(id), item);
+            }
             const helpButton = event.target.closest("[data-realtime-help]");
             if (helpButton) {
                 openRealtimeHelpModal();
@@ -4874,11 +5272,7 @@
             }
             const previewButton = event.target.closest("[data-embedding-preview]");
             if (previewButton) {
-                await openPredictionPreview(
-                    previewButton.getAttribute("data-embedding-preview"),
-                    previewButton.getAttribute("data-embedding-label") || previewButton.getAttribute("data-embedding-preview")
-                );
-                return;
+                return activateAppliance(previewButton.dataset.embeddingPreview);
             }
             const editMainsButton = event.target.closest("[data-mains-edit]");
             if (editMainsButton) {
@@ -4970,11 +5364,15 @@
                 updatePredictionPreviewChartData();
             }
         };
-        signalPredictionListHandler = (event) => {
-            const removeButton = event.target.closest("[data-inline-prediction-remove]");
-            if (!removeButton) return;
-            clearInlinePrediction(removeButton.getAttribute("data-inline-prediction-remove"));
-            showMessage("Prediction removed from the mains chart.", "success");
+        signalPredictionListHandler = async (event) => {
+            const button = event.target.closest("[data-toggle-series]");
+            if (!button) return;
+            const key = button.dataset.toggleSeries;
+            await toggleSeries(key);
+            if (disposed) return;
+            // The legend was redrawn. Keep keyboard focus on the same appliance.
+            Array.from(signalPredictionList.querySelectorAll("[data-toggle-series]"))
+                .find(item => item.dataset.toggleSeries === key)?.focus({preventScroll: true});
         };
         signalPredictionShareListHandler = (event) => {
             const helpButton = event.target.closest("[data-share-help='baseload']");
@@ -5003,7 +5401,6 @@
         };
         sensorChangeHandler = async () => {
             try {
-                if (activeInlinePredictions.length) clearInlinePrediction();
                 renderEmbeddings(currentEmbeddings);
                 await fetchAndRenderSignal();
             } catch (error) {
@@ -5013,7 +5410,6 @@
         };
         rangeChangeHandler = async () => {
             try {
-                if (activeInlinePredictions.length) clearInlinePrediction();
                 renderEmbeddings(currentEmbeddings);
                 await fetchAndRenderSignal();
             } catch (error) {
@@ -5075,6 +5471,8 @@
     };
 
     window.cleanupDashboardUI = function() {
+        disposed = true;
+        resetResiduals();
         dashboardFeedback = null;
         if (previewAllEmbeddingsButton && previewAllEmbeddingsHandler) previewAllEmbeddingsButton.removeEventListener("click", previewAllEmbeddingsHandler);
         if (addMainsButton && addMainsButtonHandler) addMainsButton.removeEventListener("click", addMainsButtonHandler);
@@ -5158,7 +5556,6 @@
         mainsEmptyHintAddButton = null;
         historyRangeSelect = null;
         addMainsButton = null;
-        applianceModelsSummary = null;
         mainsConfigModal = null;
         mainsConfigModalTitle = null;
         mainsConfigSensorSelect = null;
@@ -5217,6 +5614,7 @@
         previewAllEmbeddingsButton = null;
         fullSignalSeries = [];
         activeInlinePredictions = [];
+        focusedAppliance = null;
         currentEmbeddings = [];
         currentMains = [];
         currentApplianceMains = {};

@@ -1,6 +1,9 @@
+import re
+
 from aiohttp import web
 
 import app_state
+from dashboard_sensors import stale_links, validate_power_sensors
 from training_server_url import is_valid_training_server_url, normalize_training_server_url
 
 
@@ -17,6 +20,8 @@ def _validate_mains(raw_mains):
         sensor_id = str(item.get("sensor_id") or "").strip()
         if not sensor_id:
             raise ValueError("Each mains entry requires 'sensor_id'.")
+        if not re.fullmatch(r"sensor\.[a-z0-9_]+", sensor_id):
+            raise ValueError("Invalid mains sensor entity.")
         if sensor_id in seen:
             raise ValueError("Mains sensor IDs must be unique.")
         seen.add(sensor_id)
@@ -51,6 +56,7 @@ async def get_config_handler(request):
     return web.json_response({
         **app_state.current_config,
         **training_server_state,
+        "dashboard_max_gap_s": app_state.get_sensor_max_gap_s(),
     })
 
 
@@ -65,8 +71,8 @@ async def post_config_handler(request):
         update_mains = "mains" in data
         update_appliance_mains = "appliance_mains" in data
         update_training_server_url = "training_server_url" in data
-        if not update_main_sensor_id and not update_main_sensor_unit and not update_mains and not update_appliance_mains and not update_training_server_url:
-            raise ValueError("Nothing to update. Provide 'main_sensor_id', 'main_sensor_unit', 'mains', 'appliance_mains' and/or 'training_server_url'.")
+        if "power_sensors" not in data and not update_main_sensor_id and not update_main_sensor_unit and not update_mains and not update_appliance_mains and not update_training_server_url:
+            raise ValueError("Nothing to update. Provide 'power_sensors', 'main_sensor_id', 'main_sensor_unit', 'mains', 'appliance_mains' and/or 'training_server_url'.")
 
         new_main_sensor_id = data.get("main_sensor_id")
         new_main_sensor_unit = data.get("main_sensor_unit")
@@ -86,7 +92,21 @@ async def post_config_handler(request):
             if not is_valid_training_server_url(normalized_training_server_url):
                 raise ValueError("Invalid 'training_server_url'. Use a full host or URL such as http://trainer.local:8080/train.")
 
+        if stale_links(data, app_state.current_config):
+            return web.json_response({
+                "status": "error",
+                "message": "Sensors changed in another session. Reload the dashboard before saving.",
+            }, status=409)
+
+        sensors = None
+        if "power_sensors" in data or update_mains:
+            feeds = new_mains if update_mains else app_state.get_mains()
+            retained = [item for item in app_state.current_config.get("power_sensors", [])
+                        if any(m["sensor_id"] == item["main_sensor_id"] for m in feeds)]
+            sensors = validate_power_sensors(data.get("power_sensors", retained), feeds)
+
         app_state.save_config(
+            power_sensors=sensors,
             main_sensor_id=new_main_sensor_id,
             main_sensor_unit=new_main_sensor_unit,
             mains=new_mains,

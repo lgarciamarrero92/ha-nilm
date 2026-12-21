@@ -1,0 +1,121 @@
+// Opt-in integration test for the seeded HA mock + Edge demo.
+// NILM_DASHBOARD_DEMO=http://127.0.0.1:8109/ node --test nilm_edge/tests/dashboard.browser.test.cjs
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const demo = process.env.NILM_DASHBOARD_DEMO;
+
+test("dashboard sensors, offline inference and responsive themes", {skip: !demo}, async () => {
+    const {chromium} = require("playwright");
+    const browser = await chromium.launch({channel: process.env.NILM_BROWSER_CHANNEL || undefined});
+    try {
+        const page = await browser.newPage({colorScheme:"dark", viewport:{width:1366,height:930}});
+        page.setDefaultTimeout(12000);
+        const errors = [];
+        page.on("pageerror", e => errors.push(e.message));
+        const get = selector => page.locator(selector);
+        const click = selector => get(selector).first().click();
+        const capture = async (name, fullPage=true) => {
+            if (process.env.NILM_SCREENSHOTS) await page.screenshot({
+                path:path.join(process.env.NILM_SCREENSHOTS,name+".png"), fullPage
+            });
+        };
+        // Exercise the add/edit/remove UI without ever writing the demo config.
+        const writes = [];
+        await page.route("**/config", route => {
+            if (route.request().method() !== "POST") return route.continue();
+            writes.push(route.request().postDataJSON().power_sensors);
+            return route.fulfill({json:{status:"ok"}});
+        });
+        await page.goto(demo);
+        await get('html[data-theme="dark"] [data-add-physical]:enabled').first().waitFor();
+        await click("[data-add-physical]");
+        assert.ok(await get("#physicalSubtract").isChecked());
+        const options = await get("#physicalEntity option").evaluateAll(nodes=>nodes.map(n=>n.value).filter(Boolean));
+        const linked = await get("[data-physical]").evaluateAll(nodes=>nodes.map(n=>n.dataset.physical));
+        assert.ok(options.length && linked.length && linked.every(id=>!options.includes(id)));
+        const id = options[0];
+        await get("#physicalEntity").selectOption(id);
+        await get("#physicalName").fill("Test device");
+        await click("#physicalSave");
+        const sensor = '[data-physical="'+id+'"]';
+        await click(sensor+" summary");
+        assert.equal(await get(sensor+" .embedding-entity-name").innerText(),id);
+        await click(sensor+' [data-physical-action="edit"]');
+        assert.equal(await get("#physicalEntity").inputValue(),id);
+        await get("#physicalSubtract").uncheck();
+        await get("#physicalName").fill("Renamed device");
+        await click("#physicalSave");
+        await click(sensor+' [data-physical-action="unlink"]');
+        assert.match(await get("#removeSensorMessage").innerText(),/Renamed device/);
+        await click("#removeSensorCancel");
+        await click(sensor+' [data-physical-action="unlink"]');
+        await click("#removeSensorConfirm");
+        await get(sensor).waitFor({state:"detached"});
+        assert.deepEqual(writes.map(items=>items.find(item=>item.sensor_id===id)?.subtract),[true,false,undefined]);
+        await click('[data-physical-action="plot"]');
+        const residual = '[data-toggle-series="__residual__"]';
+        await click(residual);
+        await get(residual+'[aria-pressed="true"]').waitFor();
+        assert.equal(await get("[data-share-item]").count(),2);
+        await click("#previewAllEmbeddingsButton");
+        await page.getByText("Mains decomposition complete.",{exact:true}).waitFor({timeout:60000});
+        const pie = get("#signalPredictionShareList");
+        const before = await pie.innerText();
+        await click(residual);
+        await get(residual+'[aria-pressed="true"]').waitFor();
+        assert.equal(await pie.innerText(),before);
+        await click('[data-toggle-series="__baseload__"]');
+        assert.notEqual(await pie.innerText(),before);
+        await click('[data-toggle-series="__baseload__"]');
+        assert.equal(await pie.innerText(),before);
+        const overflow = [];
+        for (const [width,scheme] of [[1366,"dark"],[390,"dark"],[320,"dark"],[768,"light"],[390,"light"],[1366,"light"]]) {
+            await page.setViewportSize({width,height:844});
+            await page.emulateMedia({colorScheme:scheme});
+            await get('html[data-theme="'+scheme+'"]').waitFor();
+            await page.waitForFunction(() => {
+                const canvas = document.querySelector("#mainsSignalChart");
+                return Math.abs(canvas.width / devicePixelRatio - canvas.clientWidth) <= 1;
+            });
+            await capture(scheme+width);
+            const wide = await page.evaluate(()=>document.documentElement.scrollWidth);
+            if (wide>width) overflow.push({width,wide});
+            await click('[data-physical-action="edit"]');
+            const modal = get("#physicalModal");
+            const box = await modal.boundingBox();
+            assert.ok(box.x>=0 && box.x+box.width<=width && box.y>=0);
+            assert.equal(await modal.evaluate(e=>getComputedStyle(e).backgroundColor),
+                scheme==="dark"?"rgb(30, 41, 59)":"rgb(255, 255, 255)");
+            assert.ok(await get("#physicalFeed").evaluate(e=>e.scrollWidth<=e.clientWidth));
+            if (width===390) await capture(scheme+"-sensor-dialog",false);
+            await click("#physicalCancel");
+        }
+        await click("[data-share-help]");
+        await click("#closeBaseLoadHelpButton");
+        await click("[data-embedding-preview]");
+        assert.equal(await get("[data-toggle-series]").count(),1);
+        assert.equal(await get("[data-share-item]").count(),2);
+        // Simulate an oversized plug on this page only.
+        await page.route("**/history/period/**", async route => {
+            if (new URL(route.request().url()).searchParams.get("filter_entity_id") !== linked[0]) {
+                return route.continue();
+            }
+            const response = await route.fetch();
+            const data = await response.json();
+            for (const p of data[0]) if (p.y !== null) p.y = 10000;
+            await route.fulfill({json:data});
+        });
+        await page.reload();
+        await click('[data-physical-action="plot"]');
+        await click("#balanceWarning");
+        assert.match(await get("#balanceDetails").innerText(),/Power sensors exceeded mains/);
+        await click("#balanceModal button");
+        await click("[data-toggle-series]");
+        assert.equal(await get("#balanceWarning").isVisible(),false);
+        assert.deepEqual(overflow,[]);
+        assert.deepEqual(errors,[]);
+    } finally {
+        await browser.close();
+    }
+});
