@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.11.1
+## 1.1.11.2
 
 - Add physical Home Assistant power sensors alongside trained NILM models in the Dashboard. Save each sensor's display name and mains assignment and prevent duplicate links.
 - Use `Decompose Mains` to combine readings and estimates across the selected feeds. Use `Show readings` or `Disaggregate` to focus on one appliance.

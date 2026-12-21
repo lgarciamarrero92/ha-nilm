@@ -2173,7 +2173,7 @@
         if (!response.ok) throw new Error("Missing history for " + entityId);
         const [raw] = await response.json();
         const unit = allSensorsById.get(entityId)?.unit_of_measurement || fallbackUnit;
-        return DashboardEnergy.align(raw || [], grid, unit, maxGapMs);
+        return DashboardEnergy.align(raw || [], grid, unit);
     }
 
     function escapeDashboardTrainingHtml(value) {
@@ -2865,7 +2865,7 @@
         // A training plug may have moved. Its historical ID is not a live appliance link.
         const predictions = visible.filter(p => p !== baseOverlay);
         const {energy, baseWh: baseloadEnergyWh, baseSeries, warnings} = DashboardEnergy.balance(
-            feedSignals, predictions, maxGapMs, includeBase, focusedAppliance === null ? baseByFeed : null
+            feedSignals, predictions, includeBase, focusedAppliance === null ? baseByFeed : null
         );
         baseOverlay.powerSeries = baseSeries;
         renderBalanceWarning(warnings);
@@ -4282,7 +4282,6 @@
     }
 
     let physicalSensors = [];
-    let maxGapMs = 300000;
     let signalBounds = null;
     let signalLoading = false;
     let disposed = false;
@@ -4979,7 +4978,6 @@
 
         const config = await response.json();
         physicalSensors = Array.isArray(config.power_sensors) ? config.power_sensors : [];
-        maxGapMs = (config.dashboard_max_gap_s || 300) * 1000;
         currentMains = Array.isArray(config.mains) ? config.mains : [];
         currentApplianceMains = (config.appliance_mains && typeof config.appliance_mains === "object") ? config.appliance_mains : {};
         await fetchSensorsAndPopulateSelect(mainSensorSelect?.value || config.main_sensor_id || currentMains[0]?.sensor_id || "__all__");

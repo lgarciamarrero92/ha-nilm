@@ -1,16 +1,18 @@
 // Dashboard histories and inference results share the original mains time grid.
 const DashboardEnergy = (() => {
-    function sampler(series, maxGapMs) {
+    function sampler(series, measured) {
         let i = -1;
         return time => {
             while (i + 1 < series.length && series[i + 1].x <= time) i++;
             const point = series[i];
-            if (!Number.isFinite(point?.y) || time - point.x >= maxGapMs) return null;
+            if (!Number.isFinite(point?.y)) return null;
+            // A streamed estimate is only available through its last computed point.
+            if (!measured && i === series.length - 1 && time > point.x) return null;
             return Math.max(0, point.y);
         };
     }
 
-    function align(raw, grid, unit, maxGapMs) {
+    function align(raw, grid, unit) {
         if (!["W", "kW"].includes(unit)) return [];
         const points = raw.filter(Boolean).map(({x, y}) => {
             const watts = Number.isFinite(y) ? y * (unit === "kW" ? 1000 : 1) : NaN;
@@ -18,7 +20,9 @@ const DashboardEnergy = (() => {
         }).filter(p => Number.isFinite(p.x)).sort((a, b) => a.x - b.x);
 
         // Integrate state changes inside each interval, including short pulses.
-        // Keep incomplete intervals unknown rather than inventing zero readings.
+        // HA history records state changes. A numeric state (including zero)
+        // lasts until the next event. Only an explicit unknown/unavailable
+        // event or the absence of an initial state leaves a gap.
         let index = -1;
         return grid.map(({x}, i) => {
             const end = grid[i + 1]?.x ?? x;
@@ -27,7 +31,7 @@ const DashboardEnergy = (() => {
                 while (index + 1 < points.length && points[index + 1].x <= t) index++;
                 const point = points[index];
                 const until = Math.min(end, points[index + 1]?.x ?? end);
-                if (!Number.isFinite(point?.y) || until - point.x > maxGapMs) return {x, y: null};
+                if (!Number.isFinite(point?.y)) return {x, y: null};
                 if (end === x) return {x, y: point.y};
                 wattMs += point.y * (until - t);
                 t = until;
@@ -123,7 +127,7 @@ const DashboardEnergy = (() => {
         };
     }
 
-    function balance(feeds, predictions, maxGapMs, includeBase = true, baseByFeed = null) {
+    function balance(feeds, predictions, includeBase = true, baseByFeed = null) {
         const energy = new Map(predictions.map(p => [p.modelKey, 0]));
         // All selected feeds use the same time grid. Sum only after allocating
         // each feed's available power to its own appliances and base load.
@@ -137,7 +141,7 @@ const DashboardEnergy = (() => {
                 : includeBase ? baseLoad(grid, group.filter(p => p.measured).map(p => p.powerSeries)) : null;
             const sources = group.map(p => ({
                 key: p.modelKey, entity: p.entity, measured: p.measured,
-                sample: sampler(p.powerSeries, maxGapMs),
+                sample: sampler(p.powerSeries, p.measured),
             }));
             // Prefer a physical reading, including a measured zero. A supervised
             // model can fill missing intervals without duplicating that entity.

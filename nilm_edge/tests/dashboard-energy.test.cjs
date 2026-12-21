@@ -14,19 +14,18 @@ const model = {
     powerSeries: series(80, 60, 10),
 };
 
-test("align kW, repeated timestamps, missing states and expired samples", () => {
+test("align kW, repeated timestamps, missing states and held values", () => {
     const grid = series(0, 0, 0, 0, 0, 0);
     const raw = [{x: 2 * hour, y: null}, {x: hour, y: 1}, {x: hour, y: 0.25}, {x: 3 * hour, y: 0.1}];
-    assert.deepEqual(align(raw, grid, "kW", hour), series(null, 250, null, 100, null, null));
-    assert.deepEqual(align([], grid, "W", hour), series(null, null, null, null, null, null));
-    assert.deepEqual(align(raw, grid, "kWh", hour), []);
+    assert.deepEqual(align(raw, grid, "kW"), series(null, 250, null, 100, 100, 100));
+    assert.deepEqual(align([], grid, "W"), series(null, null, null, null, null, null));
+    assert.deepEqual(align(raw, grid, "kWh"), []);
 });
 
-test("short pulses and small loads survive alignment without extending stale states", () => {
+test("short pulses and small loads survive alignment up to an explicit unavailable event", () => {
     const grid = [0, 8000, 16000, 24000].map(x => ({x}));
     const raw = [{x: 0, y: 10}, {x: 2000, y: 1010}, {x: 4000, y: 10}, {x: 17000, y: null}];
-    assert.deepEqual(align(raw, grid, "W", 300000).map(p => p.y), [260, 10, null, null]);
-    assert.deepEqual(align(raw, grid, "W", 8000).map(p => p.y), [260, null, null, null]);
+    assert.deepEqual(align(raw, grid, "W").map(p => p.y), [260, 10, null, null]);
 });
 
 test("displayed shares sum to 100.0% at one decimal, including ties and zero energy", () => {
@@ -42,7 +41,7 @@ test("displayed shares sum to 100.0% at one decimal, including ties and zero ene
 });
 
 test("supervised estimates cover only gaps and respect measured zeroes", () => {
-    const result = balance(feeds, [model, sensor], hour);
+    const result = balance(feeds, [model, sensor]);
     assert.equal(result.energy.get("m"), 60);
     assert.equal(result.energy.get(sensor.modelKey), 0);
     assert.equal(result.baseWh, 0); // No complete window in this short fixture.
@@ -51,7 +50,7 @@ test("supervised estimates cover only gaps and respect measured zeroes", () => {
 test("each feed has its own power budget", () => {
     const second = {...model, modelKey: "m2", entity: "sensor.oven"};
     const third = {...model, mainSensorId: "b", modelKey: "m3", powerSeries: series(0, 0)};
-    const {energy, baseWh, limited} = balance(feeds, [model, second, third], hour);
+    const {energy, baseWh, limited} = balance(feeds, [model, second, third]);
     assert.equal(energy.get("m"), 100);
     assert.equal(energy.get("m2"), 100);
     assert.equal(baseWh, 0);
@@ -111,10 +110,10 @@ test("base is independent of NILM and legend visibility, counted once per feed",
                            ["b", baseLoad(mains.get("b"), [])]]);
     const expected = 80 * (600 - 19) * 8000 / hour;
     for (const visible of [[], [measured], [estimate], [measured, estimate]]) {
-        const {baseWh, baseSeries, energy} = balance(mains, visible, 300000, true, bases);
+        const {baseWh, baseSeries, energy} = balance(mains, visible, true, bases);
         assert.ok(Math.abs(baseWh - expected) < 1e-10);
         assert.deepEqual(baseSeries.slice(17, 21).map(p => p.y), [null, null, 80, 80]);
-        const hidden = balance(mains, visible, 300000, false, bases);
+        const hidden = balance(mains, visible, false, bases);
         assert.equal(hidden.baseWh, 0);
         assert.deepEqual(hidden.baseSeries, []);
         assert.deepEqual(hidden.energy, energy);
@@ -123,7 +122,7 @@ test("base is independent of NILM and legend visibility, counted once per feed",
 
 test("measurements take precedence without modifying model or mains points", () => {
     const plug = {...sensor, entity: "sensor.other", powerSeries: series(90, 50)};
-    const result = balance(feeds, [model, plug], hour);
+    const result = balance(feeds, [model, plug]);
     assert.equal(result.energy.get(plug.modelKey), 140);
     assert.equal(result.energy.get(model.modelKey), 60);
     assert.equal(result.baseWh, 0);
@@ -134,7 +133,7 @@ test("measurements take precedence without modifying model or mains points", () 
 test("warn per feed on sustained excess before allocation, ignoring isolated spikes and small errors", () => {
     const mains = new Map([["a",grid(100,101)],["b",grid(9000,101)]]);
     const reading = {...sensor,powerSeries:grid(120,101)};
-    const check = items => balance(mains,items,8000,false).warnings;
+    const check = items => balance(mains,items,false).warnings;
     reading.powerSeries[4].y=5000;
     assert.deepEqual(check([reading]),[]);
     reading.powerSeries = grid(160,101);
@@ -147,4 +146,31 @@ test("warn per feed on sustained excess before allocation, ignoring isolated spi
     assert.equal(check([reading,estimate])[0].sensorIssue,false);
     assert.deepEqual(check([estimate]),[]);
     assert.deepEqual(check([reading]),[]);
+});
+
+test("fridge holds zero and constant watts through 30-minute gaps at 8 s cadence", () => {
+    const timeline = grid(0, 451);
+    const mains = align([{x:-hour, y:400}], timeline, "W");
+    const readings = align([{x:0, y:0}, {x:hour/2, y:110}], timeline, "W");
+    assert.ok(readings.slice(0,225).every(p=>p.y===0));
+    assert.ok(readings.slice(225).every(p=>p.y===110));
+    const measured = {...sensor, powerSeries:readings};
+    const result = balance(new Map([["a",mains]]),[measured]);
+    assert.ok(Math.abs(result.energy.get(sensor.modelKey)-55)<1e-8);
+    assert.equal(result.baseSeries[200].y,400);
+    assert.equal(result.baseSeries[450].y,290);
+});
+
+test("unknown periods stay empty until recovery even after a long hold", () => {
+    const timeline = grid(0,901);
+    const readings = align([{x:hour/2,y:10},{x:hour,y:null},{x:1.5*hour,y:0}],timeline,"W");
+    assert.ok(readings.slice(0,225).every(p=>p.y===null));
+    assert.ok(readings.slice(225,450).every(p=>p.y===10));
+    assert.ok(readings.slice(450,675).every(p=>p.y===null));
+    assert.ok(readings.slice(675).every(p=>p.y===0));
+});
+
+test("do not extrapolate partially streamed NILM estimates", () => {
+    const result = balance(feeds,[{...model,powerSeries:series(25)}],false);
+    assert.equal(result.energy.get("m"),25);
 });

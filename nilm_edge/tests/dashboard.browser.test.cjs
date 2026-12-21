@@ -113,6 +113,21 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         await click("#balanceModal button");
         await click("[data-toggle-series]");
         assert.equal(await get("#balanceWarning").isVisible(),false);
+        // HA reports only changes: half an hour at 0 W, half at 100 W,
+        // repeated all day on a constant 400 W feed (50 / 400 = 12.5%).
+        await page.route("**/history/period/**", route => {
+            const url = new URL(route.request().url());
+            const start = Date.parse(decodeURIComponent(url.pathname.split("/").pop()));
+            const points = url.searchParams.get("filter_entity_id") === linked[0]
+                ? Array.from({length:48}, (_,i)=>({x:start+i*1800000,y:i%2*100}))
+                : [{x:start,y:400}];
+            return route.fulfill({json:[points]});
+        });
+        await page.reload();
+        await click('[data-physical-action="plot"]');
+        await get("[data-share-item]").first().waitFor();
+        assert.match(await pie.innerText(), /12\.5%/);
+        await capture("held-fridge");
         assert.deepEqual(overflow,[]);
         assert.deepEqual(errors,[]);
     } finally {

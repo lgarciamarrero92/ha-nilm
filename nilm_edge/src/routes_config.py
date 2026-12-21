@@ -56,7 +56,6 @@ async def get_config_handler(request):
     return web.json_response({
         **app_state.current_config,
         **training_server_state,
-        "dashboard_max_gap_s": app_state.get_sensor_max_gap_s(),
     })
 
 
