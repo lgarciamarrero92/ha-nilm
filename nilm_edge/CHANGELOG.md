@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.12.1
+## 1.1.13
 
 - Keep offline Dashboard predictions continuous across gaps of up to five minutes in mains history by using the last valid power reading. Longer gaps remain unfilled.
 
