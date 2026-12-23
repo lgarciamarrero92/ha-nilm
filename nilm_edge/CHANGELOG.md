@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.11.7
+## 1.1.12
 
 - Link an existing Home Assistant power sensor to monitor an appliance in the Dashboard without training a model. Save each sensor's display name and mains assignment and prevent duplicate links. The Add power sensor dialog shows friendly names and explains how optional subtraction works.
 - Combine readings and estimates across selected feeds with Decompose Mains. The pie chart shows the energy balance, including a rolling Base Load estimate and Other.
