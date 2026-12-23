@@ -395,6 +395,19 @@
         border-radius: 18px;
         border: 1px solid var(--nilm-border, #e2e8f0);
     }
+    #intervalReviewDialog {
+        margin: auto;
+        width: min(460px, calc(100vw - 32px));
+        max-width: 460px;
+        text-align: left;
+        color: var(--nilm-text, #0f172a);
+    }
+    #intervalReviewDialog::backdrop { background: rgba(15, 23, 42, 0.55); }
+    #intervalReviewDialog h3 { font-size: 1.15rem; font-weight: 700; }
+    #intervalReviewDialog h3 i { margin-right: 6px; color: var(--nilm-warning-text, #b45309); }
+    #intervalReviewDialog p { margin-top: 12px; color: var(--nilm-secondary, #475569); line-height: 1.5; }
+    #intervalReviewDialog form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    #intervalReviewDialog button { flex: 1 0 auto; }
     .tooltip {
         visibility: hidden;
         opacity: 0;
@@ -1337,6 +1350,17 @@
     </div>
 </div>
 
+<dialog id="intervalReviewDialog" class="modal-content" aria-labelledby="intervalReviewTitle"
+        aria-describedby="intervalReviewInstructions intervalReviewWarning">
+    <h3 id="intervalReviewTitle"><i class="fas fa-info-circle" aria-hidden="true"></i>Quick check before training</h3>
+    <p id="intervalReviewInstructions">Have you checked that your markings cover every period when the appliance was ON across the full time range selected on the mains chart?</p>
+    <p id="intervalReviewWarning">During training, the model treats any time outside the marked intervals as <strong>OFF (0 W)</strong>.</p>
+    <form method="dialog">
+        <button type="submit" value="review" class="action-btn action-neutral" autofocus>Review intervals</button>
+        <button type="submit" value="confirm" class="action-btn action-primary">Confirm and continue</button>
+    </form>
+</dialog>
+
 <!-- Custom Modal for Overlap Warning -->
 <div id="overlapModal" class="modal-overlay" style="display: none;">
     <div class="modal-content">
@@ -2187,10 +2211,36 @@
             });
         }
 
-        function goToTrainingWizardStep(stepKey, { force = false, scroll = true } = {}) {
+        const intervalReview = document.getElementById("intervalReviewDialog");
+        // The helper selector resets after import. Only an unchanged set from
+        // one binary sensor for this mains range can skip manual review.
+        let binaryImport = null;
+        function intervalSignature() {
+            return JSON.stringify([trainingMainsSelect?.value, firstTimestamp, lastTimestamp,
+                selectedWindows.map(w => [w.id, w.helperEntityId, w.start, w.end])]);
+        }
+
+        intervalReview.onclose = () => {
+            if (intervalReview.returnValue === "confirm") {
+                goToTrainingWizardStep("prepare", { intervalsConfirmed: true });
+            } else if (trainingWizardCurrentStep !== "labels") {
+                goToTrainingWizardStep("labels");
+            }
+        };
+
+        function goToTrainingWizardStep(stepKey, { force = false, scroll = true, intervalsConfirmed = false } = {}) {
             const state = currentTrainingStepperState();
             if (!TRAINING_WIZARD_STEPS.includes(stepKey)) return;
             if (!force && !isTrainingStepUnlocked(stepKey, state)) return;
+            if (stepKey === "prepare" && trainingWizardCurrentStep !== "prepare" &&
+                currentSupervisionMode() === "intervals" && !intervalsConfirmed &&
+                binaryImport !== intervalSignature()) {
+                if (!intervalReview.open) {
+                    intervalReview.returnValue = "review";
+                    intervalReview.showModal();
+                }
+                return;
+            }
             trainingWizardCurrentStep = stepKey;
             updateTrainingStepper();
             if (scroll) scrollToCurrentTrainingStep();
@@ -2721,6 +2771,7 @@
             }
 
             if (added > 0) {
+                binaryImport = added === selectedWindows.length ? intervalSignature() : null;
                 const lastAdded = selectedWindows[selectedWindows.length - 1];
                 setManualIntervalInputs(lastAdded.start, lastAdded.end);
                 renderSelectionPreviews();
@@ -4808,6 +4859,8 @@
 
         // 10. Cleanup Function
         window.cleanupTrainingUI = function() {
+            intervalReview.onclose = null;
+            if (intervalReview.open) intervalReview.close();
             console.log("DEBUG: Cleaning up Training UI component...");
             if (jobsUI) {
                 jobsUI.cleanup();

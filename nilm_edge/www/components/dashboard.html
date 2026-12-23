@@ -4767,21 +4767,19 @@
         const select = document.getElementById("physicalEntity");
         const name = document.getElementById("physicalName");
         const subtract = document.getElementById("physicalSubtract");
-        subtract.checked = item ? item.subtract === true : true;
+        subtract.checked = item?.subtract === true;
         const error = document.getElementById("physicalError");
         const submit = document.getElementById("physicalSave");
         const feed = currentMains.find(m => m.sensor_id === feedId);
-        document.getElementById("physicalFeed").value = feed?.label ? mainsLabel(feed) + " (" + feedId + ")" : feedId;
+        document.getElementById("physicalFeed").value = feed?.label || sensorsById.get(feedId)?.friendly_name || feedId;
         document.getElementById("physicalTitle").textContent = item ? "Edit power sensor" : "Add power sensor";
         submit.textContent = item ? "Save" : "Add sensor";
         const used = new Set([...currentMains, ...physicalSensors].map(s => s.sensor_id));
         select.replaceChildren(new Option("Select a power sensor", ""));
-        if (item) select.add(new Option(item.sensor_id, item.sensor_id));
+        if (item) select.add(new Option(sensorsById.get(item.sensor_id)?.friendly_name || item.sensor_id, item.sensor_id));
         for (const sensor of sensorsById.values()) {
             if (used.has(sensor.entity_id) || !sensorUsesPowerUnit(sensor)) continue;
-            const label = sensor.friendly_name && sensor.friendly_name !== sensor.entity_id
-                ? sensor.friendly_name + " (" + sensor.entity_id + ")" : sensor.entity_id;
-            select.add(new Option(label, sensor.entity_id));
+            select.add(new Option(sensor.friendly_name || sensor.entity_id, sensor.entity_id));
         }
         select.value = item?.sensor_id || "";
         name.value = item?.label || "";

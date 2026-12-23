@@ -1,14 +1,15 @@
 # Changelog
 
-## 1.1.11.5
+## 1.1.11.6
 
-- Add physical Home Assistant power sensors alongside trained NILM models in the Dashboard. Save each sensor's display name and mains assignment and prevent duplicate links.
+- Add physical Home Assistant power sensors alongside trained NILM models in the Dashboard. Save each sensor's display name and mains assignment and prevent duplicate links. The sensor picker shows friendly names without appended entity IDs.
 - Combine readings and estimates across selected feeds with Decompose Mains. The pie chart shows the energy balance, including a rolling Base Load estimate and Other.
-- Optionally subtract measured loads before offline NILM predictions. Align readings by time, correct brief timing mismatches, and let users inspect the residual mains signal. Training and real-time publishing remain unchanged.
+- Choose which measured loads to subtract before offline NILM predictions. Subtraction is off by default for new sensors. Align readings by time, correct brief timing mismatches, and let users inspect the residual mains signal. Subtraction does not affect training or real-time publishing.
 - Compare multiple sensors and individual model estimates with Show readings and Disaggregate. Each bar shows an independent percentage of the original mains energy. Hide a series from the legend or remove it from its appliance card.
 - Update both energy charts as series are shown or hidden. Flag sustained excess consumption on individual feeds in full decompositions.
 - Use earlier mains and sensor history to start offline estimates at the beginning of the selected range. Show a notice when history is incomplete.
 - Run offline predictions at the sampling interval of each model. Process compatible appliances together and preserve energy when displaying results at eight-second intervals. Distinguish identically named appliances by model bundle.
+- Ask users to confirm that all ON intervals are marked before preparing training data. Skip this check for power sensors and unchanged intervals imported from a binary sensor.
 
 ## 1.1.11
 

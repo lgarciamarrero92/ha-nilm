@@ -30,12 +30,16 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         await page.goto(demo);
         await get('html[data-theme="dark"] [data-add-physical]:enabled').first().waitFor();
         await click("[data-add-physical]");
-        assert.ok(await get("#physicalSubtract").isChecked());
+        assert.equal(await get("#physicalSubtract").isChecked(),false);
+        assert.doesNotMatch(await get("#physicalFeed").innerText(),/\(sensor\.[^)]+\)$/);
+        assert.ok(await get("#physicalEntity option").evaluateAll(nodes =>
+            nodes.every(n => !n.value || !n.textContent.endsWith("(" + n.value + ")"))));
         const options = await get("#physicalEntity option").evaluateAll(nodes=>nodes.map(n=>n.value).filter(Boolean));
         const linked = await get("[data-physical]").evaluateAll(nodes=>nodes.map(n=>n.dataset.physical));
         assert.ok(options.length && linked.length && linked.every(id=>!options.includes(id)));
         const id = options[0];
         await get("#physicalEntity").selectOption(id);
+        await get("#physicalSubtract").check();
         await get("#physicalName").fill("Test device");
         await click("#physicalSave");
         const sensor = '[data-physical="'+id+'"]';
@@ -43,6 +47,7 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         assert.equal(await get(sensor+" .embedding-entity-name").innerText(),id);
         await click(sensor+' [data-physical-action="edit"]');
         assert.equal(await get("#physicalEntity").inputValue(),id);
+        assert.ok(await get("#physicalSubtract").isChecked());
         await get("#physicalSubtract").uncheck();
         await get("#physicalName").fill("Renamed device");
         await click("#physicalSave");
