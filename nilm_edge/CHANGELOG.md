@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.1.11.6
+## 1.1.11.7
 
-- Add physical Home Assistant power sensors alongside trained NILM models in the Dashboard. Save each sensor's display name and mains assignment and prevent duplicate links. The sensor picker shows friendly names without appended entity IDs.
+- Link an existing Home Assistant power sensor to monitor an appliance in the Dashboard without training a model. Save each sensor's display name and mains assignment and prevent duplicate links. The Add power sensor dialog shows friendly names and explains how optional subtraction works.
 - Combine readings and estimates across selected feeds with Decompose Mains. The pie chart shows the energy balance, including a rolling Base Load estimate and Other.
 - Choose which measured loads to subtract before offline NILM predictions. Subtraction is off by default for new sensors. Align readings by time, correct brief timing mismatches, and let users inspect the residual mains signal. Subtraction does not affect training or real-time publishing.
 - Compare multiple sensors and individual model estimates with Show readings and Disaggregate. Each bar shows an independent percentage of the original mains energy. Hide a series from the legend or remove it from its appliance card.

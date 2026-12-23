@@ -1705,6 +1705,7 @@
     .subtract-option { display: flex; align-items: center; gap: 8px; cursor: pointer; }
     .subtract-option input { width: 16px; height: 16px; accent-color: #2563eb; }
     #subtractHelp { margin: 4px 0 0 24px; font-size: .82rem; }
+    #physicalIntro { margin: 0 0 14px; font-size: .9rem; }
     #physicalFeed { display: block; overflow-wrap: anywhere; }
 </style>
 
@@ -1901,6 +1902,7 @@
     <form id="physicalForm">
         <div id="physicalTitle" class="config-modal-title">Add power sensor</div>
         <div class="config-modal-copy">
+            <p id="physicalIntro">Use an existing Home Assistant power sensor to monitor an appliance in the dashboard without training any model.</p>
             <label class="field-label" for="physicalFeed">Main power sensor</label>
             <output id="physicalFeed" class="field-input"></output>
             <label class="field-label mt-3" for="physicalEntity">Home Assistant power sensor</label>
@@ -1911,7 +1913,7 @@
                 <input type="checkbox" id="physicalSubtract" aria-describedby="subtractHelp">
                 Subtract before NILM prediction
             </label>
-            <p id="subtractHelp">Subtract this sensor’s power from the mains before NILM inference. (This feature applies only to offline predictions in the dashboard.)</p>
+            <p id="subtractHelp">Subtract the power measured by this sensor from the mains before NILM inference. This may improve predictions. (Applies only to offline predictions in the dashboard.)</p>
             <div id="physicalError" class="mains-form-status" role="alert"></div>
         </div>
         <div class="config-modal-actions">
@@ -4773,6 +4775,7 @@
         const feed = currentMains.find(m => m.sensor_id === feedId);
         document.getElementById("physicalFeed").value = feed?.label || sensorsById.get(feedId)?.friendly_name || feedId;
         document.getElementById("physicalTitle").textContent = item ? "Edit power sensor" : "Add power sensor";
+        document.getElementById("physicalIntro").hidden = Boolean(item);
         submit.textContent = item ? "Save" : "Add sensor";
         const used = new Set([...currentMains, ...physicalSensors].map(s => s.sensor_id));
         select.replaceChildren(new Option("Select a power sensor", ""));

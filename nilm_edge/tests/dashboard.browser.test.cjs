@@ -30,6 +30,7 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         await page.goto(demo);
         await get('html[data-theme="dark"] [data-add-physical]:enabled').first().waitFor();
         await click("[data-add-physical]");
+        assert.ok(await get("#physicalIntro").isVisible());
         assert.equal(await get("#physicalSubtract").isChecked(),false);
         assert.doesNotMatch(await get("#physicalFeed").innerText(),/\(sensor\.[^)]+\)$/);
         assert.ok(await get("#physicalEntity option").evaluateAll(nodes =>
@@ -46,6 +47,7 @@ test("dashboard sensors, offline inference and responsive themes", {skip: !demo}
         await click(sensor+" summary");
         assert.equal(await get(sensor+" .embedding-entity-name").innerText(),id);
         await click(sensor+' [data-physical-action="edit"]');
+        assert.equal(await get("#physicalIntro").isVisible(),false);
         assert.equal(await get("#physicalEntity").inputValue(),id);
         assert.ok(await get("#physicalSubtract").isChecked());
         await get("#physicalSubtract").uncheck();
