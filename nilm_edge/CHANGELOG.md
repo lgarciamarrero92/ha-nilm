@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.12.1
+
+- Keep offline Dashboard predictions continuous across gaps of up to five minutes in mains history by using the last valid power reading. Longer gaps remain unfilled.
+
 ## 1.1.12
 
 - Link an existing Home Assistant power sensor to monitor an appliance in the Dashboard without training a model. Save each sensor's display name and mains assignment and prevent duplicate links. The Add power sensor dialog shows friendly names and explains how optional subtraction works.

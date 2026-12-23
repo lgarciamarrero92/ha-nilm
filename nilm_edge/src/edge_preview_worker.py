@@ -118,7 +118,7 @@ def build_offline_preview_context(
     t_end = parsed_points[-1][0]
     if step_ms is not None:
         # Dashboard samples are interval averages already on the native grid.
-        # Preserve missing slots instead of repeating a value through an outage.
+        # Identify missing slots first so the entire gap can be assessed offline.
         if type(step_ms) is not int or step_ms <= 0 or abs(dt * 1000 - step_ms) > 1e-6:
             raise ValueError("Dashboard and model sample periods differ. Refresh the dashboard.")
         times = np.rint(np.asarray([p[0] for p in parsed_points]) * 1000).astype(np.int64)
@@ -158,6 +158,15 @@ def build_offline_preview_context(
         fill_value=fill_value_w,
         return_valid_mask=True,
     )
+    if step_ms is not None:
+        # Bridge only short, bounded gaps. Never fill even the first few
+        # minutes of a longer outage, or alter the recorded mains history.
+        missing_ms = np.diff(offsets) - step_ms
+        short_gaps = (missing_ms > 0) & (missing_ms <= DEFAULT_SENSOR_MAX_GAP_S * 1000)
+        for i in np.flatnonzero(short_gaps):
+            left, right = offsets[i:i + 2] // step_ms
+            y_grid[left + 1:right] = y_grid[left]
+            mains_valid_mask[left + 1:right] = True
 
     return {
         "sequence_length": int(T),

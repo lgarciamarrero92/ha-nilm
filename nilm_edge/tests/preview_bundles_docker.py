@@ -49,9 +49,26 @@ class BundleTests(unittest.IsolatedAsyncioTestCase):
         folder = next(b.inference_dir for b in self.bundles if b.bundle_id == "fast")
         points = [(1700000000 + i * 4, 100.) for i in range(1201) if i != 600]
         context = worker.build_offline_preview_context(points, folder, step_ms=4000)
-        self.assertEqual(worker.count_preview_points(context), 4)
+        self.assertEqual(worker.count_preview_points(context), 603)
         with self.assertRaises(ValueError):
             worker.build_offline_preview_context(points, folder, step_ms=10000)
+
+    def test_dashboard_short_gaps_and_outage_boundary(self):
+        folder = "/app/inference/bundles/online_v1"
+        for missing, watts in [(1, 374.1), (37, 0.), (38, 100.)]:
+            with self.subTest(missing=missing):
+                points = [(1700000000 + i * 8, watts if i < 600 else 475.)
+                          for i in range(1200 + missing) if not 600 <= i < 600 + missing]
+                context = worker.build_offline_preview_context(points, folder, step_ms=8000,
+                                                               max_hold_s=None)
+                gap = slice(600, 600 + missing)
+                self.assertEqual(context["y_grid"][gap.stop], 475.)
+                if missing * 8 <= 300:
+                    self.assertTrue((context["y_grid"][gap] == watts).all())
+                    self.assertEqual(worker.count_preview_points(context), len(points) + missing - 598)
+                else:
+                    self.assertFalse(context["mains_valid_mask"][gap].any())
+                    self.assertEqual(worker.count_preview_points(context), 4)
 
     async def test_dashboard_endpoints_select_only_the_requested_bundle(self):
         app = web.Application()
@@ -66,7 +83,8 @@ class BundleTests(unittest.IsolatedAsyncioTestCase):
                     "bundle_id": bundle, "main_sensor_id": "main", "step_ms": step * 1000,
                     "start": datetime.fromtimestamp(start, timezone.utc).isoformat(),
                     "end": datetime.fromtimestamp(start+602*step, timezone.utc).isoformat(),
-                    "mains_points": [{"x": (start+i*step)*1000, "y": 120+i%200} for i in range(603)],
+                    "mains_points": [{"x": (start+i*step)*1000, "y": 120+i%200}
+                                     for i in range(603) if i != 599],
                 }
                 response = await client.post("/embeddings/" + url, json=data)
                 job = await response.json()
