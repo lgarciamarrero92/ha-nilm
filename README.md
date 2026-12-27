@@ -1,3 +1,9 @@
+<p align="right">
+  <a href="https://ha-nilm.bigwicho.com/en/scientific">
+    <img src="nilm_edge/www/research-badge.svg" alt="Based on peer-reviewed research">
+  </a>
+</p>
+
 <p align="center">
   <img src="nilm_edge/logo.png" alt="NILM for Home Assistant logo" width="240">
 </p>
@@ -17,8 +23,6 @@ HA-NILM learns your appliance patterns during a short guided training phase, the
 **HA-NILM builds on years of scientific research in energy disaggregation conducted by its creator, a foundation that will continue to guide its evolution.**
 
 If you’d like to explore the science behind HA-NILM, you can find some of our peer-reviewed publications on the [HA-NILM Research](https://ha-nilm.bigwicho.com/en/scientific) page.
-
-[![Based on peer-reviewed research](nilm_edge/www/research-badge.svg)](https://ha-nilm.bigwicho.com/en/scientific)
 
 <h2 align="center">🎬 See it in action (ON-Interval Supervision)</h2>
 
