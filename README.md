@@ -16,9 +16,9 @@ HA-NILM learns your appliance patterns during a short guided training phase, the
 
 **HA-NILM builds on years of scientific research in energy disaggregation conducted by its creator, a foundation that will continue to guide its evolution.**
 
-If you’d like to explore the science behind HA-NILM, you can find some of the peer-reviewed publications on the [HA-NILM Scientific Research](https://ha-nilm.bigwicho.com/scientific) page.
+If you’d like to explore the science behind HA-NILM, you can find some of our peer-reviewed publications on the [HA-NILM Research](https://ha-nilm.bigwicho.com/en/scientific) page.
 
-[![Based on peer-reviewed research](https://img.shields.io/badge/Based_on-Peer--reviewed_research-blue)](https://ha-nilm.bigwicho.com/en/scientific)
+[![Based on peer-reviewed research](nilm_edge/www/research-badge.svg)](https://ha-nilm.bigwicho.com/en/scientific)
 
 <h2 align="center">🎬 See it in action (ON-Interval Supervision)</h2>
 
