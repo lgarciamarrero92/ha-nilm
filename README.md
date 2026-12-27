@@ -14,9 +14,11 @@
 
 HA-NILM learns your appliance patterns during a short guided training phase, then uses them to estimate real-time appliance activity and energy usage from your whole-home power meter, locally in Home Assistant.
 
-**HA-NILM is built on years of scientific research, a foundation that will continue to guide its evolution.**
+**HA-NILM builds on years of scientific research in energy disaggregation conducted by its creator, a foundation that will continue to guide its evolution.**
 
-If you’d like to explore the science behind HA-NILM, you can find some of the peer-reviewed publications by its creator on the [HA-NILM Scientific Research](https://ha-nilm.bigwicho.com/scientific) page.
+If you’d like to explore the science behind HA-NILM, you can find some of the peer-reviewed publications on the [HA-NILM Scientific Research](https://ha-nilm.bigwicho.com/scientific) page.
+
+[![Based on peer-reviewed research](https://img.shields.io/badge/Based_on-Peer--reviewed_research-blue)](https://ha-nilm.bigwicho.com/en/scientific)
 
 <h2 align="center">🎬 See it in action (ON-Interval Supervision)</h2>
 
